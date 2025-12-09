@@ -1,1 +1,5 @@
 #nullable enable
+Steeltoe.Common.Calculator
+Steeltoe.Common.Calculator.Add(int left, int right) -> int
+Steeltoe.Common.Calculator.Calculator() -> void
+Steeltoe.Common.Calculator.Subtract(int left, int right) -> int
