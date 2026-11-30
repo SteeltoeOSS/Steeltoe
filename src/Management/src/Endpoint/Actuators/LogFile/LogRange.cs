@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for more information.
 
 using System.Globalization;
-using System.Text.Json.Serialization;
 
 namespace Steeltoe.Management.Endpoint.Actuators.LogFile;
 
@@ -17,9 +16,7 @@ namespace Steeltoe.Management.Endpoint.Actuators.LogFile;
 /// The offset of the last byte to return (inclusive), or <c>null</c> to return everything from <paramref name="Start" /> to the end of the file. When
 /// <paramref name="Start" /> is <c>null</c>, this is the number of bytes to return from the end of the file.
 /// </param>
-public sealed record LogRange(
-    [property: JsonPropertyName("start")] ulong? Start,
-    [property: JsonPropertyName("end")] ulong? End)
+public sealed record LogRange(ulong? Start, ulong? End)
 {
     /// <summary>
     /// Determines which bytes of a file of the specified size are covered by this range.

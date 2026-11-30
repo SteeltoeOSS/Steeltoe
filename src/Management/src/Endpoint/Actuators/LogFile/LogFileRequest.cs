@@ -2,8 +2,6 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
-using System.Text.Json.Serialization;
-
 namespace Steeltoe.Management.Endpoint.Actuators.LogFile;
 
 /// <summary>
@@ -14,11 +12,10 @@ public sealed class LogFileRequest
     /// <summary>
     /// Gets the requested byte ranges. The default log file endpoint handler supports at most one range.
     /// </summary>
-    [JsonPropertyName("ranges")]
     public IList<LogRange> Ranges { get; init; } = [];
 
     public override string ToString()
     {
-        return Ranges.Count == 0 ? "Entire file" : $"bytes={string.Join(", ", Ranges)}";
+        return Ranges.Count == 0 ? "entire file" : $"bytes={string.Join(", ", Ranges)}";
     }
 }

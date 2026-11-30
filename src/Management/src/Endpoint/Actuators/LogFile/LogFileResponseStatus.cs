@@ -24,5 +24,10 @@ public enum LogFileResponseStatus
     /// <summary>
     /// The requested range does not overlap with the log file.
     /// </summary>
-    RangeNotSatisfiable
+    RangeNotSatisfiable,
+
+    /// <summary>
+    /// The log file exists, but it could not be read, for example because access was denied.
+    /// </summary>
+    NotReadable
 }

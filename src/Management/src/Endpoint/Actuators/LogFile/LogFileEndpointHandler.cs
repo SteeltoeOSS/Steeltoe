@@ -15,7 +15,7 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
 {
     internal const string FileProviderServiceKey = "Steeltoe.Management.Endpoint.LogFile";
 
-    private static readonly char[] WildcardCharacters =
+    internal static readonly char[] WildcardCharacters =
     [
         '*',
         '?'
@@ -53,29 +53,34 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
             return Task.FromResult(LogFileResponse.NotFound);
         }
 
-        // Resolve a relative path from the base directory, which unlike the current directory doesn't depend on how the app was started.
-        string fullPath = Path.GetFullPath(filePath, AppContext.BaseDirectory);
-
-        IFileInfo? file = FindFile(fullPath);
-
-        if (file == null)
-        {
-            // Some logging frameworks don't create the file until the first entry is written, so this is expected.
-            LogFileNotFound(fullPath);
-            return Task.FromResult(LogFileResponse.NotFound);
-        }
-
+        string fullPath = GetFullPath(filePath);
+        IFileInfo? file = null;
         Stream stream;
 
         try
         {
+            file = FindFile(fullPath);
+
+            if (file == null)
+            {
+                // Some logging frameworks don't create the file until the first entry is written, so this is expected.
+                LogFileNotFound(fullPath);
+                return Task.FromResult(LogFileResponse.NotFound);
+            }
+
             stream = file.CreateReadStream();
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // The logger may have rolled over or deleted the file in the meantime.
+            LogFileNotFound(file?.PhysicalPath ?? fullPath);
+            return Task.FromResult(LogFileResponse.NotFound);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // The logger may have rolled over or deleted the file in the meantime, or the file may not be accessible.
-            LogFileNotReadable(file.PhysicalPath ?? fullPath, exception);
-            return Task.FromResult(LogFileResponse.NotFound);
+            // Access to the file or its directory is denied, or another process has locked the file.
+            LogFileNotReadable(file?.PhysicalPath ?? fullPath, exception);
+            return Task.FromResult(LogFileResponse.NotReadable);
         }
 
         try
@@ -87,6 +92,15 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
             stream.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Converts the configured file path to an absolute path. A relative path is resolved from the base directory, which unlike the current directory
+    /// doesn't depend on how the app was started.
+    /// </summary>
+    internal static string GetFullPath(string filePath)
+    {
+        return Path.GetFullPath(filePath, AppContext.BaseDirectory);
     }
 
     /// <summary>
@@ -112,10 +126,9 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
 
         // Matching is case-insensitive on platforms where the file system is.
         bool ignoreCase = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
-
-        // Serilog inserts a sequence number into the name of each file it rolls to, so when timestamps are equal, the highest name is the newest.
         StringComparer nameComparer = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
+        // Serilog inserts a sequence number into the name of each file it rolls to, so when timestamps are equal, the highest name is the newest.
         return directoryContents.Where(file => !file.IsDirectory && FileSystemName.MatchesSimpleExpression(fileName, file.Name, ignoreCase))
             .OrderByDescending(file => file.LastModified).ThenByDescending(file => file.Name, nameComparer).FirstOrDefault();
     }
@@ -123,7 +136,7 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
     private LogFileResponse CreateResponse(Stream stream, LogFileRequest request, string filePath)
     {
         // The logger may append to the file while it is being sent. Only the bytes that exist now are sent, so the response matches its headers.
-        var totalSize = (ulong)stream.Length;
+        ulong totalSize = (ulong)stream.Length;
 
         if (request.Ranges.Count == 0)
         {
@@ -156,7 +169,7 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
     [LoggerMessage(Level = LogLevel.Debug, Message = "Log file '{FilePath}' does not exist.")]
     private partial void LogFileNotFound(string filePath);
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Log file '{FilePath}' could not be opened.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Log file '{FilePath}' could not be read.")]
     private partial void LogFileNotReadable(string filePath, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Range '{Range}' is not satisfiable for log file '{FilePath}' with length {FileLength}.")]

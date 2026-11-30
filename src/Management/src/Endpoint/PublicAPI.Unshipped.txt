@@ -20,6 +20,7 @@ Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponse.TotalSize.get -> 
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.Complete = 1 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.NotFound = 0 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
+Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.NotReadable = 4 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.Partial = 2 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.RangeNotSatisfiable = 3 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogRange

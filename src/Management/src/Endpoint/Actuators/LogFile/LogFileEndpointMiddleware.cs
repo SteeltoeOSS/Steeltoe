@@ -13,7 +13,7 @@ using Steeltoe.Management.Endpoint.Middleware;
 
 namespace Steeltoe.Management.Endpoint.Actuators.LogFile;
 
-internal sealed class LogFileEndpointMiddleware(
+internal sealed partial class LogFileEndpointMiddleware(
     ILogFileEndpointHandler endpointHandler, IOptionsMonitor<ManagementOptions> managementOptionsMonitor, ILoggerFactory loggerFactory)
     : EndpointMiddleware<LogFileRequest, LogFileResponse>(endpointHandler, managementOptionsMonitor, loggerFactory)
 {
@@ -21,6 +21,8 @@ internal sealed class LogFileEndpointMiddleware(
 
     private static readonly StringSegment BytesUnit = "bytes";
     private static readonly StringValues BytesUnitValues = BytesUnit.Value;
+
+    private readonly ILogger<LogFileEndpointMiddleware> _logger = loggerFactory.CreateLogger<LogFileEndpointMiddleware>();
 
     // The encoding of the log file depends on the logging framework, so no charset is specified.
     private protected override string ContentType => "text/plain";
@@ -73,6 +75,11 @@ internal sealed class LogFileEndpointMiddleware(
                     httpContext.Response.GetTypedHeaders().ContentRange = new ContentRangeHeaderValue((long)result.TotalSize);
                     break;
                 }
+                case LogFileResponseStatus.NotReadable:
+                {
+                    httpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    break;
+                }
                 default:
                 {
                     httpContext.Response.StatusCode = StatusCodes.Status404NotFound;
@@ -100,10 +107,18 @@ internal sealed class LogFileEndpointMiddleware(
             httpContext.Response.StatusCode = StatusCodes.Status200OK;
         }
 
-        await CopyBytesAsync(result.Content!, httpContext.Response.Body, result.Length, cancellationToken);
+        ulong bytesWritten = await CopyBytesAsync(result.Content!, httpContext.Response.Body, result.Length, cancellationToken);
+
+        if (bytesWritten < result.Length)
+        {
+            // The file was truncated while it was being sent, so fewer bytes were written than the Content-Length header announced. Abort the response,
+            // so the client knows it is incomplete. Kestrel would otherwise do the same, but log an error.
+            LogFileTruncated(bytesWritten, result.Length);
+            httpContext.Abort();
+        }
     }
 
-    private static async Task CopyBytesAsync(Stream source, Stream destination, ulong count, CancellationToken cancellationToken)
+    private static async Task<ulong> CopyBytesAsync(Stream source, Stream destination, ulong count, CancellationToken cancellationToken)
     {
         byte[] buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
 
@@ -118,17 +133,21 @@ internal sealed class LogFileEndpointMiddleware(
 
                 if (bytesRead == 0)
                 {
-                    // The file was truncated while being sent.
                     break;
                 }
 
                 await destination.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
                 remaining -= (ulong)bytesRead;
             }
+
+            return count - remaining;
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Aborting the response after {BytesWritten} of {Length} bytes, because the log file was truncated.")]
+    private partial void LogFileTruncated(ulong bytesWritten, ulong length);
 }

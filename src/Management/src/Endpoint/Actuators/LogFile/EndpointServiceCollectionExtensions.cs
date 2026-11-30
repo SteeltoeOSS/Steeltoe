@@ -5,6 +5,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
 
 namespace Steeltoe.Management.Endpoint.Actuators.LogFile;
 
@@ -45,6 +46,7 @@ public static class EndpointServiceCollectionExtensions
             LogFileEndpointHandler, LogFileRequest, LogFileResponse>(configureMiddleware);
 
         services.TryAddKeyedSingleton<IFileProvider, PhysicalLogFileProvider>(LogFileEndpointHandler.FileProviderServiceKey);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<LogFileEndpointOptions>, ValidateLogFileEndpointOptions>());
 
         return services;
     }
