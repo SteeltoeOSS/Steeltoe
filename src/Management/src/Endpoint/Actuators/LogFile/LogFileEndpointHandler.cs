@@ -53,6 +53,15 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
             return Task.FromResult(LogFileResponse.NotFound);
         }
 
+        // The path is validated at startup, but an invalid path can still be loaded when the configuration changes at runtime.
+        string? filePathError = ValidateFilePath(filePath);
+
+        if (filePathError != null)
+        {
+            LogFilePathInvalid(filePathError);
+            return Task.FromResult(LogFileResponse.NotFound);
+        }
+
         string fullPath = GetFullPath(filePath);
         IFileInfo? file = null;
         Stream stream;
@@ -101,6 +110,43 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
     internal static string GetFullPath(string filePath)
     {
         return Path.GetFullPath(filePath, AppContext.BaseDirectory);
+    }
+
+    /// <summary>
+    /// Checks that the configured file path can be resolved, ends with a file name, and only contains wildcards in the file name.
+    /// </summary>
+    /// <returns>
+    /// A description of the problem, or <c>null</c> when the path is valid.
+    /// </returns>
+    internal static string? ValidateFilePath(string filePath)
+    {
+        string fullPath;
+
+        try
+        {
+            fullPath = GetFullPath(filePath);
+        }
+        catch (ArgumentException exception)
+        {
+            return $"'Management:Endpoints:LogFile:FilePath' contains an invalid path: {exception.Message}";
+        }
+
+        string? directory = Path.GetDirectoryName(fullPath);
+
+        if (directory == null || Path.GetFileName(fullPath).Length == 0)
+        {
+            return $"'Management:Endpoints:LogFile:FilePath' must include a file name, but was '{filePath}'.";
+        }
+
+        // Skip the root, because extended-length paths on Windows start with \\?\.
+        string? root = Path.GetPathRoot(directory);
+
+        if (directory.AsSpan(root?.Length ?? 0).ContainsAny(WildcardCharacters))
+        {
+            return $"'Management:Endpoints:LogFile:FilePath' can only contain wildcards in the file name, but was '{filePath}'.";
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -165,6 +211,9 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "The log file actuator is enabled, but no log file is configured. Set 'Management:Endpoints:LogFile:FilePath' to the path of the log file.")]
     private partial void LogFilePathNotConfigured();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The log file actuator is enabled, but the configured log file path is invalid. {Error}")]
+    private partial void LogFilePathInvalid(string error);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Log file '{FilePath}' does not exist.")]
     private partial void LogFileNotFound(string filePath);

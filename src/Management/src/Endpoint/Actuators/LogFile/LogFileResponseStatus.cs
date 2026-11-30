@@ -7,7 +7,7 @@ namespace Steeltoe.Management.Endpoint.Actuators.LogFile;
 public enum LogFileResponseStatus
 {
     /// <summary>
-    /// The log file does not exist, or no log file is configured.
+    /// The log file does not exist, or no valid log file path is configured.
     /// </summary>
     NotFound,
 

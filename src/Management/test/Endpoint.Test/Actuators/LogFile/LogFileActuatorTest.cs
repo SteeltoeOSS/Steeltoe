@@ -151,6 +151,22 @@ public sealed class LogFileActuatorTest
     }
 
     [Theory]
+    [InlineData("Management:Endpoints:LogFile:Enabled")]
+    [InlineData("Management:Endpoints:Enabled")]
+    public async Task Does_not_fail_at_startup_when_file_path_is_invalid_and_endpoint_is_turned_off(string enabledKey)
+    {
+        Dictionary<string, string?> appSettings = GetAppSettings("logs/*/app.log");
+        appSettings[enabledKey] = "false";
+
+        await using HostWrapper host = await StartHostAsync(appSettings);
+        using HttpClient httpClient = host.GetTestClient();
+
+        using HttpResponseMessage response = await SendGetRequestAsync(httpClient, null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Theory]
     [InlineData(HostBuilderType.Host)]
     [InlineData(HostBuilderType.WebHost)]
     [InlineData(HostBuilderType.WebApplication)]
@@ -525,6 +541,60 @@ public sealed class LogFileActuatorTest
         loggerProvider.GetAll().Should().ContainSingle().Which.Should().Be(
             $"WARN {typeof(LogFileEndpointHandler)}: The log file actuator is enabled, but no log file is configured. " +
             "Set 'Management:Endpoints:LogFile:FilePath' to the path of the log file.");
+    }
+
+    [Fact]
+    public async Task Endpoint_returns_not_found_and_logs_warning_when_file_path_becomes_invalid_at_runtime()
+    {
+        var appSettingsFileProvider = new MemoryFileProvider();
+
+        appSettingsFileProvider.IncludeAppSettingsJsonFile("""
+            {
+              "Management:Endpoints:Actuator:Exposure:Include:0": "*",
+              "Management:Endpoints:LogFile:FilePath": "logs/app.log"
+            }
+            """);
+
+        using var loggerProvider = new CapturingLoggerProvider((_, level) => level >= LogLevel.Warning);
+
+        WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
+        builder.Configuration.AddInMemoryAppSettingsJsonFile(appSettingsFileProvider);
+        builder.Logging.AddProvider(loggerProvider);
+        builder.Services.AddKeyedSingleton<IFileProvider>(LogFileEndpointHandler.FileProviderServiceKey, CreateFileProvider(LogFileContent));
+        builder.Services.AddLogFileActuator();
+        builder.Services.AddHypermediaActuator();
+
+        await using HostWrapper host = HostWrapper.Wrap(builder.Build());
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        using HttpClient httpClient = host.GetTestClient();
+
+        using HttpResponseMessage response1 = await SendGetRequestAsync(httpClient, null);
+        response1.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        appSettingsFileProvider.ReplaceAppSettingsJsonFile("""
+            {
+              "Management:Endpoints:Actuator:Exposure:Include:0": "*",
+              "Management:Endpoints:LogFile:FilePath": "logs/*/app.log"
+            }
+            """);
+
+        appSettingsFileProvider.NotifyChanged();
+
+        using HttpResponseMessage linksResponse = await httpClient.GetAsync(new Uri("http://localhost/actuator"), TestContext.Current.CancellationToken);
+        linksResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        string linksResponseBody = await linksResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        JsonNode? linksNode = JsonNode.Parse(linksResponseBody)?["_links"];
+
+        linksNode.Should().NotBeNull();
+        linksNode.AsObject().ContainsKey("logfile").Should().BeTrue();
+
+        using HttpResponseMessage response2 = await SendGetRequestAsync(httpClient, null);
+        response2.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        loggerProvider.GetAll().Should().ContainSingle().Which.Should().Be(
+            $"WARN {typeof(LogFileEndpointHandler)}: The log file actuator is enabled, but the configured log file path is invalid. " +
+            "'Management:Endpoints:LogFile:FilePath' can only contain wildcards in the file name, but was 'logs/*/app.log'.");
     }
 
     [Theory]
