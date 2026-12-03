@@ -13,8 +13,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using NSubstitute;
-using NSubstitute.ExceptionExtensions;
 using Serilog;
 using Serilog.Core;
 using Steeltoe.Common.TestResources;
@@ -61,7 +59,7 @@ public sealed class LogFileActuatorTest
         options.Enabled.Should().BeFalse();
         options.Id.Should().Be("logfile");
         options.Path.Should().Be("logfile");
-        options.RequiredPermissions.Should().Be(EndpointPermissions.Restricted);
+        options.RequiredPermissions.Should().Be(EndpointPermissions.Full);
 
         options.GetSafeAllowedVerbs().Should().ContainSingle().Subject.Should().Be("GET");
         options.RequiresExactMatch().Should().BeTrue();
@@ -77,7 +75,7 @@ public sealed class LogFileActuatorTest
             ["Management:Endpoints:LogFile:Enabled"] = "true",
             ["Management:Endpoints:LogFile:Id"] = "test-actuator-id",
             ["Management:Endpoints:LogFile:Path"] = "test-actuator-path",
-            ["Management:Endpoints:LogFile:RequiredPermissions"] = "full",
+            ["Management:Endpoints:LogFile:RequiredPermissions"] = "restricted",
             ["Management:Endpoints:LogFile:AllowedVerbs:0"] = "post"
         };
 
@@ -92,7 +90,7 @@ public sealed class LogFileActuatorTest
         options.Enabled.Should().BeTrue();
         options.Id.Should().Be("test-actuator-id");
         options.Path.Should().Be("test-actuator-path");
-        options.RequiredPermissions.Should().Be(EndpointPermissions.Full);
+        options.RequiredPermissions.Should().Be(EndpointPermissions.Restricted);
 
         options.GetSafeAllowedVerbs().Should().ContainSingle().Subject.Should().Be("POST");
         options.RequiresExactMatch().Should().BeTrue();
@@ -328,6 +326,9 @@ public sealed class LogFileActuatorTest
             response.StatusCode.Should().Be(HttpStatusCode.RequestedRangeNotSatisfiable);
             response.Content.Headers.ContentRange.Should().NotBeNull();
             response.Content.Headers.ContentRange.ToString().Should().Be("bytes */4");
+
+            string responseBody = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            responseBody.Should().BeEmpty();
         }
     }
 
@@ -336,7 +337,10 @@ public sealed class LogFileActuatorTest
     [InlineData("app*.log")]
     public async Task Endpoint_resolves_relative_path_from_base_directory(string fileName)
     {
-        await using HostWrapper host = await StartHostAsync(GetAppSettings(Path.Combine("logs", fileName)), CreateFileProvider(LogFileContent));
+        var fileProvider = new MemoryFileProvider();
+        fileProvider.IncludeFile(Path.Combine(AppContext.BaseDirectory, "logs", "app.log"), LogFileContent);
+
+        await using HostWrapper host = await StartHostAsync(GetAppSettings(Path.Combine("logs", fileName)), fileProvider);
         using HttpClient httpClient = host.GetTestClient();
 
         using HttpResponseMessage response = await SendGetRequestAsync(httpClient, null);
@@ -389,7 +393,7 @@ public sealed class LogFileActuatorTest
     }
 
     [Fact]
-    public async Task Endpoint_returns_file_with_highest_name_when_matching_files_have_same_last_modified_time()
+    public async Task Endpoint_returns_alphabetically_last_file_when_matching_files_have_same_last_modified_time()
     {
         var fileProvider = new MemoryFileProvider();
         fileProvider.IncludeFile(Path.Combine(LogDirectory, "app_001.log"), "first", BaseTime);
@@ -469,7 +473,7 @@ public sealed class LogFileActuatorTest
     }
 
     [Fact]
-    public async Task Endpoint_returns_not_found_when_log_file_does_not_exist()
+    public async Task Endpoint_returns_not_found_without_logging_warning_when_log_file_does_not_exist()
     {
         using var loggerProvider = new CapturingLoggerProvider((_, level) => level >= LogLevel.Warning);
 
@@ -550,7 +554,7 @@ public sealed class LogFileActuatorTest
 
         appSettingsFileProvider.IncludeAppSettingsJsonFile("""
             {
-              "Management:Endpoints:Actuator:Exposure:Include:0": "*",
+              "Management:Endpoints:Actuator:Exposure:Include:0": "logfile",
               "Management:Endpoints:LogFile:FilePath": "logs/app.log"
             }
             """);
@@ -573,7 +577,7 @@ public sealed class LogFileActuatorTest
 
         appSettingsFileProvider.ReplaceAppSettingsJsonFile("""
             {
-              "Management:Endpoints:Actuator:Exposure:Include:0": "*",
+              "Management:Endpoints:Actuator:Exposure:Include:0": "logfile",
               "Management:Endpoints:LogFile:FilePath": "logs/*/app.log"
             }
             """);
@@ -604,13 +608,8 @@ public sealed class LogFileActuatorTest
     [InlineData(typeof(DirectoryNotFoundException), HttpStatusCode.NotFound)]
     public async Task Endpoint_returns_status_code_for_log_file_that_cannot_be_opened(Type exceptionType, HttpStatusCode expectedStatusCode)
     {
-        var file = Substitute.For<IFileInfo>();
-        file.Exists.Returns(true);
-        file.PhysicalPath.Returns(LogFilePath);
-        file.CreateReadStream().Throws((Exception)Activator.CreateInstance(exceptionType)!);
-
-        var fileProvider = Substitute.For<IFileProvider>();
-        fileProvider.GetFileInfo(LogFilePath).Returns(file);
+        MemoryFileProvider fileProvider = CreateFileProvider(LogFileContent);
+        fileProvider.OnCreateReadStream(() => throw (Exception)Activator.CreateInstance(exceptionType)!);
 
         using var loggerProvider = new CapturingLoggerProvider((_, level) => level >= LogLevel.Warning);
 
@@ -635,12 +634,8 @@ public sealed class LogFileActuatorTest
     [Fact]
     public async Task Endpoint_returns_forbidden_when_log_directory_cannot_be_listed()
     {
-        var directoryContents = Substitute.For<IDirectoryContents>();
-        directoryContents.Exists.Returns(true);
-        directoryContents.GetEnumerator().Throws(new UnauthorizedAccessException());
-
-        var fileProvider = Substitute.For<IFileProvider>();
-        fileProvider.GetDirectoryContents(LogDirectory).Returns(directoryContents);
+        MemoryFileProvider fileProvider = CreateFileProvider(LogFileContent);
+        fileProvider.OnGetDirectoryContents(_ => throw new UnauthorizedAccessException());
 
         await using HostWrapper host = await StartHostAsync(GetAppSettings(Path.Combine(LogDirectory, "app*.log")), fileProvider);
         using HttpClient httpClient = host.GetTestClient();
@@ -653,12 +648,8 @@ public sealed class LogFileActuatorTest
     [Fact]
     public async Task Endpoint_aborts_response_when_log_file_is_truncated_while_it_is_being_sent()
     {
-        var file = Substitute.For<IFileInfo>();
-        file.Exists.Returns(true);
-        file.CreateReadStream().Returns(_ => new TruncatedStream("0123"u8.ToArray(), LogFileContent.Length));
-
-        var fileProvider = Substitute.For<IFileProvider>();
-        fileProvider.GetFileInfo(LogFilePath).Returns(file);
+        MemoryFileProvider fileProvider = CreateFileProvider(LogFileContent);
+        fileProvider.OnCreateReadStream(() => new TruncatedStream([.. "0123"u8], LogFileContent.Length));
 
         await using HostWrapper host = await StartHostAsync(GetAppSettings(LogFilePath), fileProvider);
         using HttpClient httpClient = host.GetTestClient();
@@ -694,7 +685,7 @@ public sealed class LogFileActuatorTest
     {
         var appSettings = new Dictionary<string, string?>
         {
-            ["Management:Endpoints:Actuator:Exposure:Include:0"] = "*",
+            ["Management:Endpoints:Actuator:Exposure:Include:0"] = "logfile",
             ["Management:Endpoints:LogFile:FilePath"] = isFilePathConfigured ? LogFilePath : null
         };
 

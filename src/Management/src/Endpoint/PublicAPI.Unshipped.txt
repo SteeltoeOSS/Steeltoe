@@ -33,6 +33,8 @@ Steeltoe.Management.Endpoint.Actuators.LogFile.LogRange.LogRange(ulong? Start, u
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogRange.Start.get -> ulong?
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogRange.Start.init -> void
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogRange.TryGetByteRange(ulong totalSize, out ulong start, out ulong end) -> bool
+override Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileEndpointOptions.RequiredPermissions.get -> Steeltoe.Management.Configuration.EndpointPermissions
+override Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileEndpointOptions.RequiredPermissions.set -> void
 override Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileRequest.ToString() -> string!
 override Steeltoe.Management.Endpoint.Actuators.LogFile.LogRange.GetHashCode() -> int
 override Steeltoe.Management.Endpoint.Actuators.LogFile.LogRange.ToString() -> string!

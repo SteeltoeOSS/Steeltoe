@@ -18,8 +18,29 @@ public sealed class MemoryFileProvider : IFileProvider
         Path.AltDirectorySeparatorChar
     ];
 
-    private readonly MemoryFileSystemEntry _root = MemoryFileSystemEntry.CreateDirectory("file-system-root");
+    private readonly MemoryFileSystemEntry _root;
     private ConfigurationReloadToken _changeToken = new();
+    private Func<string, IDirectoryContents>? _onGetDirectoryContents;
+    private Func<Stream>? _onCreateReadStream;
+
+    public MemoryFileProvider()
+    {
+        _root = MemoryFileSystemEntry.CreateDirectory(this, "file-system-root");
+    }
+
+    public void OnGetDirectoryContents(Func<string, IDirectoryContents> callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+
+        _onGetDirectoryContents = callback;
+    }
+
+    public void OnCreateReadStream(Func<Stream> callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+
+        _onCreateReadStream = callback;
+    }
 
     public void IncludeDirectory(string path)
     {
@@ -58,7 +79,7 @@ public sealed class MemoryFileProvider : IFileProvider
         string fileName = pathSegments[^1];
 
         MemoryFileSystemEntry parentDirectory = GetOrCreateDirectories(parentDirectories);
-        var file = MemoryFileSystemEntry.CreateFile(fileName, contents, lastModified);
+        var file = MemoryFileSystemEntry.CreateFile(this, fileName, contents, lastModified);
         parentDirectory.Children.Add(file.Name, file);
     }
 
@@ -70,7 +91,7 @@ public sealed class MemoryFileProvider : IFileProvider
         {
             if (!currentDirectory.Children.TryGetValue(segment, out MemoryFileSystemEntry? child))
             {
-                child = MemoryFileSystemEntry.CreateDirectory(segment);
+                child = MemoryFileSystemEntry.CreateDirectory(this, segment);
                 currentDirectory.Children.Add(segment, child);
             }
 
@@ -127,6 +148,11 @@ public sealed class MemoryFileProvider : IFileProvider
     {
         ArgumentException.ThrowIfNullOrEmpty(subpath);
 
+        if (_onGetDirectoryContents != null)
+        {
+            return _onGetDirectoryContents(subpath);
+        }
+
         MemoryFileSystemEntry? entry = Find(subpath);
 
         if (entry is not { IsDirectory: true })
@@ -173,6 +199,7 @@ public sealed class MemoryFileProvider : IFileProvider
 
     private sealed class MemoryFileSystemEntry : IDirectoryContents, IFileInfo
     {
+        private readonly MemoryFileProvider _owner;
         private byte[]? _fileContents;
 
         public bool Exists => true;
@@ -183,21 +210,22 @@ public sealed class MemoryFileProvider : IFileProvider
         public DateTimeOffset LastModified { get; }
         public Dictionary<string, MemoryFileSystemEntry> Children { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
-        private MemoryFileSystemEntry(string name, byte[]? fileContents, DateTimeOffset lastModified)
+        private MemoryFileSystemEntry(MemoryFileProvider owner, string name, byte[]? fileContents, DateTimeOffset lastModified)
         {
+            _owner = owner;
             Name = name;
             _fileContents = fileContents;
             LastModified = lastModified;
         }
 
-        public static MemoryFileSystemEntry CreateFile(string name, byte[] contents, DateTimeOffset lastModified)
+        public static MemoryFileSystemEntry CreateFile(MemoryFileProvider owner, string name, byte[] contents, DateTimeOffset lastModified)
         {
-            return new MemoryFileSystemEntry(name, contents, lastModified);
+            return new MemoryFileSystemEntry(owner, name, contents, lastModified);
         }
 
-        public static MemoryFileSystemEntry CreateDirectory(string name)
+        public static MemoryFileSystemEntry CreateDirectory(MemoryFileProvider owner, string name)
         {
-            return new MemoryFileSystemEntry(name, null, default);
+            return new MemoryFileSystemEntry(owner, name, null, default);
         }
 
         public Stream CreateReadStream()
@@ -205,6 +233,11 @@ public sealed class MemoryFileProvider : IFileProvider
             if (IsDirectory)
             {
                 throw new InvalidOperationException($"Unable to read file contents of '{Name}' because it is a directory.");
+            }
+
+            if (_owner._onCreateReadStream != null)
+            {
+                return _owner._onCreateReadStream();
             }
 
             return new MemoryStream(_fileContents!);
