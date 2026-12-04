@@ -81,9 +81,10 @@ internal sealed class ValidateLogFileEndpointOptions : IValidateOptions<LogFileE
         }
 
         // Skip the root on Windows, because extended-length paths start with \\?\.
-        ReadOnlySpan<char> safePathSpan = Platform.IsWindows ? StripRootFromPath(fullPath.AsSpan()) : fullPath.AsSpan();
+        ReadOnlySpan<char> directorySpan = Path.GetDirectoryName(fullPath.AsSpan());
+        ReadOnlySpan<char> safeDirectorySpan = Platform.IsWindows ? StripRootFromPath(directorySpan) : directorySpan;
 
-        if (safePathSpan.ContainsAny(LogFileEndpointHandler.WildcardCharacters))
+        if (safeDirectorySpan.ContainsAny(LogFileEndpointHandler.WildcardCharacters))
         {
             return $"'{FilePathKey}' can only contain wildcards in the file name, but was '{filePath}'.";
         }
@@ -104,10 +105,9 @@ internal sealed class ValidateLogFileEndpointOptions : IValidateOptions<LogFileE
         }
     }
 
-    private static ReadOnlySpan<char> StripRootFromPath(ReadOnlySpan<char> fullPathSpan)
+    private static ReadOnlySpan<char> StripRootFromPath(ReadOnlySpan<char> pathSpan)
     {
-        ReadOnlySpan<char> directorySpan = Path.GetDirectoryName(fullPathSpan);
-        ReadOnlySpan<char> rootSpan = Path.GetPathRoot(directorySpan);
-        return directorySpan[rootSpan.Length..];
+        ReadOnlySpan<char> rootSpan = Path.GetPathRoot(pathSpan);
+        return pathSpan[rootSpan.Length..];
     }
 }

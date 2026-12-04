@@ -4,6 +4,7 @@
 
 using System.Net;
 using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using FluentAssertions.Extensions;
@@ -122,7 +123,6 @@ public sealed class LogFileActuatorTest
     [InlineData("lo?s/app*.log", "'Management:Endpoints:LogFile:FilePath' can only contain wildcards in the file name, but was 'lo?s/app*.log'.")]
     [InlineData("/logs*/app.log", "'Management:Endpoints:LogFile:FilePath' can only contain wildcards in the file name, but was '/logs*/app.log'.")]
     [InlineData("logs/", "'Management:Endpoints:LogFile:FilePath' must refer to a file, but 'logs/' is a directory.")]
-    [InlineData(@"\\server\share", @"'Management:Endpoints:LogFile:FilePath' must refer to a file, but '\\server\share' is a directory.")]
     public async Task Fails_at_startup_when_file_path_is_invalid(string filePath, string expectedError)
     {
         WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
@@ -132,6 +132,24 @@ public sealed class LogFileActuatorTest
 
         // ReSharper disable once AccessToDisposedClosure
         Func<Task> action = async () => await app.StartAsync(TestContext.Current.CancellationToken);
+
+        OptionsValidationException exception = (await action.Should().ThrowExactlyAsync<OptionsValidationException>()).Which;
+        exception.Failures.Should().ContainSingle().Which.Should().Be(expectedError);
+    }
+
+    [FactSkippedOnPlatform(nameof(OSPlatform.Linux), nameof(OSPlatform.OSX))]
+    public async Task Fails_at_startup_when_file_path_is_network_share_without_file_name()
+    {
+        // Backslashes only separate path segments on Windows. Elsewhere, this is a valid file name.
+        WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
+        builder.Configuration.AddInMemoryCollection(GetAppSettings(@"\\server\share"));
+        builder.Services.AddLogFileActuator();
+        await using WebApplication app = builder.Build();
+
+        // ReSharper disable once AccessToDisposedClosure
+        Func<Task> action = async () => await app.StartAsync(TestContext.Current.CancellationToken);
+
+        const string expectedError = @"'Management:Endpoints:LogFile:FilePath' must refer to a file, but '\\server\share' is a directory.";
 
         OptionsValidationException exception = (await action.Should().ThrowExactlyAsync<OptionsValidationException>()).Which;
         exception.Failures.Should().ContainSingle().Which.Should().Be(expectedError);
