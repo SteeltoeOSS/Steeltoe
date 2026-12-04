@@ -18,6 +18,7 @@ using Steeltoe.Management.Endpoint.Actuators.HeapDump;
 using Steeltoe.Management.Endpoint.Actuators.HttpExchanges;
 using Steeltoe.Management.Endpoint.Actuators.Hypermedia;
 using Steeltoe.Management.Endpoint.Actuators.Info;
+using Steeltoe.Management.Endpoint.Actuators.LogFile;
 using Steeltoe.Management.Endpoint.Actuators.Loggers;
 using Steeltoe.Management.Endpoint.Actuators.Refresh;
 using Steeltoe.Management.Endpoint.Actuators.RouteMappings;
@@ -54,6 +55,7 @@ public sealed class AllActuatorsTest
             typeof(InfoEndpointMiddleware),
             typeof(HealthEndpointMiddleware),
             typeof(LoggersEndpointMiddleware),
+            typeof(LogFileEndpointMiddleware),
             typeof(HttpExchangesEndpointMiddleware),
             typeof(RouteMappingsEndpointMiddleware),
             typeof(RefreshEndpointMiddleware),
@@ -100,7 +102,7 @@ public sealed class AllActuatorsTest
     public async Task Does_not_register_duplicate_services(HostBuilderType hostBuilderType, bool platformIsCloudFoundry)
     {
         using var scope = new EnvironmentVariableScope("VCAP_APPLICATION", platformIsCloudFoundry ? "{}" : null);
-        int actuatorCount = platformIsCloudFoundry ? 13 : 12;
+        int actuatorCount = platformIsCloudFoundry ? 14 : 13;
 
         await using HostWrapper host = hostBuilderType.Build(builder =>
         {
@@ -124,6 +126,8 @@ public sealed class AllActuatorsTest
         startupFilters.OfType<ConfigureActuatorsMiddlewareStartupFilter>().Should().ContainSingle();
         startupFilters.OfType<ManagementPortStartupFilter>().Should().ContainSingle();
         startupFilters.OfType<AvailabilityStartupFilter>().Should().ContainSingle();
+
+        host.Services.GetServices<IValidateOptions<LogFileEndpointOptions>>().OfType<ValidateLogFileEndpointOptions>().Should().ContainSingle();
 
         host.Services.GetServices<IConfigureOptions<InfoEndpointOptions>>().Should().ContainSingle();
         host.Services.GetServices<IOptionsChangeTokenSource<InfoEndpointOptions>>().Should().ContainSingle();
