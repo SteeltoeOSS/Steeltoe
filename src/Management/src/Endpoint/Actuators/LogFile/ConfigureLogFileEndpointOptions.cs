@@ -16,7 +16,7 @@ internal sealed class ConfigureLogFileEndpointOptions(IConfiguration configurati
 
         base.Configure(options);
 
-        if (string.IsNullOrWhiteSpace(options.FilePath))
+        if (options.FilePath == null)
         {
             // Like in Spring Boot, there's nothing to expose until a log file has been configured.
             options.Enabled ??= false;

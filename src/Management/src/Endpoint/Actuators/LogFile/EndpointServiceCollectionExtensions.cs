@@ -2,10 +2,10 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
 
 namespace Steeltoe.Management.Endpoint.Actuators.LogFile;
 
@@ -46,7 +46,7 @@ public static class EndpointServiceCollectionExtensions
             LogFileEndpointHandler, LogFileRequest, LogFileResponse>(configureMiddleware);
 
         services.TryAddKeyedSingleton<IFileProvider, PhysicalLogFileProvider>(LogFileEndpointHandler.FileProviderServiceKey);
-        services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, LogFileStartupFilter>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<LogFileEndpointOptions>, ValidateLogFileEndpointOptions>());
 
         return services;
     }

@@ -126,7 +126,8 @@ public sealed class AllActuatorsTest
         startupFilters.OfType<ConfigureActuatorsMiddlewareStartupFilter>().Should().ContainSingle();
         startupFilters.OfType<ManagementPortStartupFilter>().Should().ContainSingle();
         startupFilters.OfType<AvailabilityStartupFilter>().Should().ContainSingle();
-        startupFilters.OfType<LogFileStartupFilter>().Should().ContainSingle();
+
+        host.Services.GetServices<IValidateOptions<LogFileEndpointOptions>>().OfType<ValidateLogFileEndpointOptions>().Should().ContainSingle();
 
         host.Services.GetServices<IConfigureOptions<InfoEndpointOptions>>().Should().ContainSingle();
         host.Services.GetServices<IOptionsChangeTokenSource<InfoEndpointOptions>>().Should().ContainSingle();
