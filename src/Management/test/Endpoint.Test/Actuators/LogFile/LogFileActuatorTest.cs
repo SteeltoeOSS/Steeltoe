@@ -120,7 +120,9 @@ public sealed class LogFileActuatorTest
     [InlineData(" ", "'Management:Endpoints:LogFile:FilePath' must not be empty or whitespace.")]
     [InlineData("logs/*/app.log", "'Management:Endpoints:LogFile:FilePath' can only contain wildcards in the file name, but was 'logs/*/app.log'.")]
     [InlineData("lo?s/app*.log", "'Management:Endpoints:LogFile:FilePath' can only contain wildcards in the file name, but was 'lo?s/app*.log'.")]
-    [InlineData("logs/", "'Management:Endpoints:LogFile:FilePath' must include a file name, but was 'logs/'.")]
+    [InlineData("/logs*/app.log", "'Management:Endpoints:LogFile:FilePath' can only contain wildcards in the file name, but was '/logs*/app.log'.")]
+    [InlineData("logs/", "'Management:Endpoints:LogFile:FilePath' must refer to a file, but 'logs/' is a directory.")]
+    [InlineData(@"\\server\share", @"'Management:Endpoints:LogFile:FilePath' must refer to a file, but '\\server\share' is a directory.")]
     public async Task Fails_at_startup_when_file_path_is_invalid(string filePath, string expectedError)
     {
         WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
@@ -154,10 +156,10 @@ public sealed class LogFileActuatorTest
     public async Task Fails_at_startup_when_file_path_is_a_directory()
     {
         var fileProvider = new MemoryFileProvider();
-        fileProvider.IncludeDirectory(LogFilePath);
+        fileProvider.IncludeDirectory(LogDirectory);
 
         WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
-        builder.Configuration.AddInMemoryCollection(GetAppSettings(LogFilePath));
+        builder.Configuration.AddInMemoryCollection(GetAppSettings(LogDirectory));
         builder.Services.AddKeyedSingleton<IFileProvider>(LogFileEndpointHandler.FileProviderServiceKey, fileProvider);
         builder.Services.AddLogFileActuator();
         await using WebApplication app = builder.Build();
@@ -166,7 +168,7 @@ public sealed class LogFileActuatorTest
         Func<Task> action = async () => await app.StartAsync(TestContext.Current.CancellationToken);
 
         await action.Should().ThrowExactlyAsync<OptionsValidationException>()
-            .WithMessage($"'Management:Endpoints:LogFile:FilePath' must refer to a file, but '{LogFilePath}' is a directory.");
+            .WithMessage($"'Management:Endpoints:LogFile:FilePath' must refer to a file, but '{LogDirectory}' is a directory.");
     }
 
     [Theory]
@@ -226,17 +228,18 @@ public sealed class LogFileActuatorTest
     }
 
     [Theory]
-    [InlineData("bytes=0-3", "0123", "bytes 0-3/10")]
-    [InlineData("bytes=6-", "6789", "bytes 6-9/10")]
-    [InlineData("bytes=-4", "6789", "bytes 6-9/10")]
-    [InlineData("bytes=8-100", "89", "bytes 8-9/10")]
-    [InlineData("bytes=-100", "0123456789", "bytes 0-9/10")]
-    [InlineData("bytes=9-9", "9", "bytes 9-9/10")]
-    [InlineData("bytes=0-9", "0123456789", "bytes 0-9/10")]
-    [InlineData("BYTES=2-4", "234", "bytes 2-4/10")]
-    public async Task Endpoint_returns_requested_byte_range(string rangeHeader, string expectedContent, string expectedContentRange)
+    [InlineData("bytes=0-3", "0123", "bytes 0-3/10", 0)]
+    [InlineData("bytes=6-", "6789", "bytes 6-9/10", 6)]
+    [InlineData("bytes=-4", "6789", "bytes 6-9/10", 6)]
+    [InlineData("bytes=8-100", "89", "bytes 8-9/10", 8)]
+    [InlineData("bytes=-100", "0123456789", "bytes 0-9/10", 0)]
+    [InlineData("bytes=9-9", "9", "bytes 9-9/10", 9)]
+    [InlineData("bytes=0-9", "0123456789", "bytes 0-9/10", 0)]
+    [InlineData("BYTES=2-4", "234", "bytes 2-4/10", 2)]
+    public async Task Endpoint_returns_requested_byte_range(string rangeHeader, string expectedContent, string expectedContentRange, int offset)
     {
-        await using HostWrapper host = await StartHostAsync(GetAppSettings(LogFilePath), CreateFileProvider(LogFileContent));
+        using CapturingLoggerProvider loggerProvider = CreateLoggerProvider();
+        await using HostWrapper host = await StartHostAsync(GetAppSettings(LogFilePath), CreateFileProvider(LogFileContent), loggerProvider);
         using HttpClient httpClient = host.GetTestClient();
 
         using HttpResponseMessage response = await SendGetRequestAsync(httpClient, rangeHeader);
@@ -251,6 +254,11 @@ public sealed class LogFileActuatorTest
 
         string responseBody = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         responseBody.Should().Be(expectedContent);
+
+        IList<string> logMessages = loggerProvider.GetAll();
+
+        logMessages.Should().ContainSingle().Which.Should().Be(
+            $"DBUG {typeof(LogFileEndpointHandler)}: Returning {expectedContent.Length} bytes at offset {offset} from log file '{LogFilePath}'.");
     }
 
     [Theory]
@@ -262,7 +270,8 @@ public sealed class LogFileActuatorTest
     [InlineData("bytes=-300", "", "bytes */0")]
     public async Task Endpoint_rejects_unsatisfiable_byte_range(string rangeHeader, string fileContent, string expectedContentRange)
     {
-        await using HostWrapper host = await StartHostAsync(GetAppSettings(LogFilePath), CreateFileProvider(fileContent));
+        using CapturingLoggerProvider loggerProvider = CreateLoggerProvider();
+        await using HostWrapper host = await StartHostAsync(GetAppSettings(LogFilePath), CreateFileProvider(fileContent), loggerProvider);
         using HttpClient httpClient = host.GetTestClient();
 
         using HttpResponseMessage response = await SendGetRequestAsync(httpClient, rangeHeader);
@@ -273,6 +282,11 @@ public sealed class LogFileActuatorTest
 
         string responseBody = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         responseBody.Should().BeEmpty();
+
+        IList<string> logMessages = loggerProvider.GetAll();
+
+        logMessages.Should().ContainSingle().Which.Should().Be(
+            $"DBUG {typeof(LogFileEndpointHandler)}: Range '{rangeHeader}' is not satisfiable for log file '{LogFilePath}' with length {fileContent.Length}.");
     }
 
     [Fact]
@@ -416,11 +430,15 @@ public sealed class LogFileActuatorTest
     [Fact]
     public async Task Endpoint_returns_alphabetically_last_file_when_matching_files_have_same_last_modified_time()
     {
+        string fileToSelect = Path.Combine(LogDirectory, "app_002.log");
+        const string contentToSelect = "second";
+
+        using CapturingLoggerProvider loggerProvider = CreateLoggerProvider();
         var fileProvider = new MemoryFileProvider();
         fileProvider.IncludeFile(Path.Combine(LogDirectory, "app_001.log"), "first", BaseTime);
-        fileProvider.IncludeFile(Path.Combine(LogDirectory, "app_002.log"), "second", BaseTime);
+        fileProvider.IncludeFile(fileToSelect, contentToSelect, BaseTime);
 
-        await using HostWrapper host = await StartHostAsync(GetAppSettings(Path.Combine(LogDirectory, "app_*.log")), fileProvider);
+        await using HostWrapper host = await StartHostAsync(GetAppSettings(Path.Combine(LogDirectory, "app_*.log")), fileProvider, loggerProvider);
         using HttpClient httpClient = host.GetTestClient();
 
         using HttpResponseMessage response = await SendGetRequestAsync(httpClient, null);
@@ -428,7 +446,12 @@ public sealed class LogFileActuatorTest
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
         string responseBody = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        responseBody.Should().Be("second");
+        responseBody.Should().Be(contentToSelect);
+
+        IList<string> logMessages = loggerProvider.GetAll();
+
+        logMessages.Should().ContainSingle().Which.Should().Be(
+            $"DBUG {typeof(LogFileEndpointHandler)}: Returning {contentToSelect.Length} bytes at offset 0 from log file '{fileToSelect}'.");
     }
 
     [Fact]
@@ -494,17 +517,18 @@ public sealed class LogFileActuatorTest
     }
 
     [Fact]
-    public async Task Endpoint_returns_not_found_without_logging_warning_when_log_file_does_not_exist()
+    public async Task Endpoint_returns_not_found_when_log_file_does_not_exist()
     {
-        using var loggerProvider = new CapturingLoggerProvider((_, level) => level >= LogLevel.Warning);
-
+        using CapturingLoggerProvider loggerProvider = CreateLoggerProvider();
         await using HostWrapper host = await StartHostAsync(GetAppSettings(LogFilePath), new MemoryFileProvider(), loggerProvider);
         using HttpClient httpClient = host.GetTestClient();
 
         using HttpResponseMessage response = await SendGetRequestAsync(httpClient, null);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        loggerProvider.GetAll().Should().BeEmpty();
+
+        IList<string> logMessages = loggerProvider.GetAll();
+        logMessages.Should().ContainSingle().Which.Should().Be($"DBUG {typeof(LogFileEndpointHandler)}: Log file '{LogFilePath}' does not exist.");
     }
 
     [Theory]
@@ -530,22 +554,23 @@ public sealed class LogFileActuatorTest
     [Fact]
     public async Task Endpoint_returns_not_found_and_logs_warning_when_path_is_a_directory()
     {
+        using CapturingLoggerProvider loggerProvider = CreateLoggerProvider();
         var fileProvider = new MemoryFileProvider();
-        using var loggerProvider = new CapturingLoggerProvider((_, level) => level >= LogLevel.Warning);
-
-        await using HostWrapper host = await StartHostAsync(GetAppSettings(LogFilePath), fileProvider, loggerProvider);
+        await using HostWrapper host = await StartHostAsync(GetAppSettings(LogDirectory), fileProvider, loggerProvider);
         using HttpClient httpClient = host.GetTestClient();
 
         // Startup fails when the path refers to an existing directory, so the directory is created afterward.
-        fileProvider.IncludeDirectory(LogFilePath);
+        fileProvider.IncludeDirectory(LogDirectory);
 
         using HttpResponseMessage response = await SendGetRequestAsync(httpClient, null);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-        loggerProvider.GetAll().Should().ContainSingle().Which.Should().Be(
+        IList<string> logMessages = loggerProvider.GetAll();
+
+        logMessages.Should().ContainSingle().Which.Should().Be(
             $"WARN {typeof(LogFileEndpointHandler)}: The log file actuator is enabled, but the configured log file path is invalid. " +
-            $"'Management:Endpoints:LogFile:FilePath' must refer to a file, but '{LogFilePath}' is a directory.");
+            $"'Management:Endpoints:LogFile:FilePath' must refer to a file, but '{LogDirectory}' is a directory.");
     }
 
     [Fact]
@@ -557,8 +582,7 @@ public sealed class LogFileActuatorTest
             ["Management:Endpoints:LogFile:Enabled"] = "true"
         };
 
-        using var loggerProvider = new CapturingLoggerProvider((_, level) => level >= LogLevel.Warning);
-
+        using CapturingLoggerProvider loggerProvider = CreateLoggerProvider();
         await using HostWrapper host = await StartHostAsync(appSettings, new MemoryFileProvider(), loggerProvider);
         using HttpClient httpClient = host.GetTestClient();
 
@@ -566,7 +590,9 @@ public sealed class LogFileActuatorTest
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-        loggerProvider.GetAll().Should().ContainSingle().Which.Should().Be(
+        IList<string> logMessages = loggerProvider.GetAll();
+
+        logMessages.Should().ContainSingle().Which.Should().Be(
             $"WARN {typeof(LogFileEndpointHandler)}: The log file actuator is enabled, but no log file is configured. " +
             "Set 'Management:Endpoints:LogFile:FilePath' to the path of the log file.");
     }
@@ -615,6 +641,7 @@ public sealed class LogFileActuatorTest
 
         Func<Task> logFileAction = async () =>
         {
+            // ReSharper disable once AccessToDisposedClosure
             using HttpResponseMessage response = await SendGetRequestAsync(httpClient, null);
         };
 
@@ -622,6 +649,7 @@ public sealed class LogFileActuatorTest
 
         Func<Task> linksAction = async () =>
         {
+            // ReSharper disable once AccessToDisposedClosure
             using HttpResponseMessage response = await httpClient.GetAsync(new Uri("http://localhost/actuator"), TestContext.Current.CancellationToken);
         };
 
@@ -652,8 +680,7 @@ public sealed class LogFileActuatorTest
         MemoryFileProvider fileProvider = CreateFileProvider(LogFileContent);
         fileProvider.OnCreateReadStream(() => throw (Exception)Activator.CreateInstance(exceptionType)!);
 
-        using var loggerProvider = new CapturingLoggerProvider((_, level) => level >= LogLevel.Warning);
-
+        using CapturingLoggerProvider loggerProvider = CreateLoggerProvider();
         await using HostWrapper host = await StartHostAsync(GetAppSettings(LogFilePath), fileProvider, loggerProvider);
         using HttpClient httpClient = host.GetTestClient();
 
@@ -661,15 +688,11 @@ public sealed class LogFileActuatorTest
 
         response.StatusCode.Should().Be(expectedStatusCode);
 
-        if (expectedStatusCode == HttpStatusCode.Forbidden)
-        {
-            loggerProvider.GetAll().Should().ContainSingle().Which.Should().Be(
-                $"WARN {typeof(LogFileEndpointHandler)}: Log file '{LogFilePath}' could not be read.");
-        }
-        else
-        {
-            loggerProvider.GetAll().Should().BeEmpty();
-        }
+        IList<string> logMessages = loggerProvider.GetAll();
+
+        logMessages.Should().ContainSingle().Which.Should().Be(expectedStatusCode == HttpStatusCode.Forbidden
+            ? $"WARN {typeof(LogFileEndpointHandler)}: Log file '{LogFilePath}' could not be read."
+            : $"DBUG {typeof(LogFileEndpointHandler)}: Log file '{LogFilePath}' does not exist.");
     }
 
     [Fact]
@@ -697,6 +720,7 @@ public sealed class LogFileActuatorTest
 
         Func<Task> action = async () =>
         {
+            // ReSharper disable once AccessToDisposedClosure
             using HttpResponseMessage response = await SendGetRequestAsync(httpClient, null);
             await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
         };
@@ -878,6 +902,11 @@ public sealed class LogFileActuatorTest
         return fileProvider;
     }
 
+    private static CapturingLoggerProvider CreateLoggerProvider()
+    {
+        return new CapturingLoggerProvider((category, level) => category == typeof(LogFileEndpointHandler).FullName && level >= LogLevel.Debug);
+    }
+
     private static async Task<HostWrapper> StartHostAsync(Dictionary<string, string?> appSettings, IFileProvider? fileProvider = null,
         ILoggerProvider? loggerProvider = null, Action<IServiceCollection>? configureServices = null)
     {
@@ -886,6 +915,7 @@ public sealed class LogFileActuatorTest
 
         if (loggerProvider != null)
         {
+            builder.Logging.SetMinimumLevel(LogLevel.Debug);
             builder.Logging.AddProvider(loggerProvider);
         }
 

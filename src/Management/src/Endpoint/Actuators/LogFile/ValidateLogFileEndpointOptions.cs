@@ -5,6 +5,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
+using Steeltoe.Common;
 using Steeltoe.Management.Endpoint.Configuration;
 
 namespace Steeltoe.Management.Endpoint.Actuators.LogFile;
@@ -45,8 +46,8 @@ internal sealed class ValidateLogFileEndpointOptions : IValidateOptions<LogFileE
             return ValidateOptionsResult.Success;
         }
 
-        string? error = ValidateFilePath(options.FilePath, _fileProvider);
-        return error == null ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(error);
+        string? errorMessage = ValidateFilePath(options.FilePath, _fileProvider);
+        return errorMessage == null ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errorMessage);
     }
 
     /// <summary>
@@ -58,39 +59,55 @@ internal sealed class ValidateLogFileEndpointOptions : IValidateOptions<LogFileE
     /// </returns>
     internal static string? ValidateFilePath(string filePath, IFileProvider fileProvider)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        ReadOnlySpan<char> filePathSpan = filePath.AsSpan();
+
+        if (filePathSpan.IsEmpty || filePathSpan.IsWhiteSpace())
         {
             return $"'{FilePathKey}' must not be empty or whitespace.";
         }
 
-        if (filePath.AsSpan().ContainsAny(InvalidPathCharacters) || Path.GetFileName(filePath.AsSpan()).ContainsAny(InvalidFileNameCharacters))
+        ReadOnlySpan<char> fileNameSpan = Path.GetFileName(filePathSpan);
+
+        if (filePathSpan.ContainsAny(InvalidPathCharacters) || fileNameSpan.ContainsAny(InvalidFileNameCharacters))
         {
             return $"'{FilePathKey}' contains characters that are not valid in a path.";
         }
 
-        string fullPath = LogFileEndpointHandler.GetFullPath(filePath);
-        string fileName = Path.GetFileName(fullPath);
-        string? directory = Path.GetDirectoryName(fullPath);
+        string fullPath = Path.GetFullPath(filePath, AppContext.BaseDirectory);
 
-        if (directory == null || fileName.Length == 0)
-        {
-            return $"'{FilePathKey}' must include a file name, but was '{filePath}'.";
-        }
-
-        // Skip the root, because extended-length paths on Windows start with \\?\.
-        string? root = Path.GetPathRoot(directory);
-
-        if (directory.AsSpan(root?.Length ?? 0).ContainsAny(LogFileEndpointHandler.WildcardCharacters))
-        {
-            return $"'{FilePathKey}' can only contain wildcards in the file name, but was '{filePath}'.";
-        }
-
-        // A file name with wildcards only matches files, so this only applies to a plain path.
-        if (!fileName.AsSpan().ContainsAny(LogFileEndpointHandler.WildcardCharacters) && fileProvider.GetDirectoryContents(fullPath).Exists)
+        if (fileNameSpan.Length == 0 || IsExistingDirectory(fullPath, fileProvider))
         {
             return $"'{FilePathKey}' must refer to a file, but '{filePath}' is a directory.";
         }
 
+        // Skip the root on Windows, because extended-length paths start with \\?\.
+        ReadOnlySpan<char> safePathSpan = Platform.IsWindows ? StripRootFromPath(fullPath.AsSpan()) : fullPath.AsSpan();
+
+        if (safePathSpan.ContainsAny(LogFileEndpointHandler.WildcardCharacters))
+        {
+            return $"'{FilePathKey}' can only contain wildcards in the file name, but was '{filePath}'.";
+        }
+
         return null;
+    }
+
+    private static bool IsExistingDirectory(string fullPath, IFileProvider fileProvider)
+    {
+        try
+        {
+            IDirectoryContents contents = fileProvider.GetDirectoryContents(fullPath);
+            return contents.Exists;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static ReadOnlySpan<char> StripRootFromPath(ReadOnlySpan<char> fullPathSpan)
+    {
+        ReadOnlySpan<char> directorySpan = Path.GetDirectoryName(fullPathSpan);
+        ReadOnlySpan<char> rootSpan = Path.GetPathRoot(directorySpan);
+        return directorySpan[rootSpan.Length..];
     }
 }

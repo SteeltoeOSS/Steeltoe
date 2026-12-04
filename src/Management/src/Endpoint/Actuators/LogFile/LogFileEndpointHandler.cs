@@ -54,21 +54,20 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
         }
 
         // The options are validated when they are loaded, but the file system may have changed since then.
-        string? filePathError = ValidateLogFileEndpointOptions.ValidateFilePath(filePath, _fileProvider);
+        string? errorMessage = ValidateLogFileEndpointOptions.ValidateFilePath(filePath, _fileProvider);
 
-        if (filePathError != null)
+        if (errorMessage != null)
         {
-            LogFilePathInvalid(filePathError);
+            LogFilePathInvalid(errorMessage);
             return Task.FromResult(LogFileResponse.NotFound);
         }
 
-        string fullPath = GetFullPath(filePath);
-        IFileInfo? file = null;
+        string fullPath = Path.GetFullPath(filePath, AppContext.BaseDirectory);
         Stream stream;
 
         try
         {
-            file = FindFile(fullPath);
+            IFileInfo? file = SelectLogFile(fullPath);
 
             if (file == null)
             {
@@ -77,24 +76,25 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
                 return Task.FromResult(LogFileResponse.NotFound);
             }
 
+            fullPath = GetLogFilePathSelected(fullPath, file);
             stream = file.CreateReadStream();
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
             // The logger may have rolled over or deleted the file in the meantime.
-            LogFileNotFound(file?.PhysicalPath ?? fullPath);
+            LogFileNotFound(fullPath);
             return Task.FromResult(LogFileResponse.NotFound);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Access to the file or its directory is denied, or another process has locked the file.
-            LogFileNotReadable(file?.PhysicalPath ?? fullPath, exception);
+            LogFileNotReadable(fullPath, exception);
             return Task.FromResult(LogFileResponse.NotReadable);
         }
 
         try
         {
-            return Task.FromResult(CreateResponse(stream, request, file.PhysicalPath ?? fullPath));
+            return Task.FromResult(CreateResponse(stream, request, fullPath));
         }
         catch
         {
@@ -104,18 +104,9 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
     }
 
     /// <summary>
-    /// Converts the configured file path to an absolute path. A relative path is resolved from the base directory, which unlike the current directory
-    /// doesn't depend on how the app was started.
-    /// </summary>
-    internal static string GetFullPath(string filePath)
-    {
-        return Path.GetFullPath(filePath, AppContext.BaseDirectory);
-    }
-
-    /// <summary>
     /// Finds the file at the specified path. When the file name contains wildcards, the matching file with the latest last modified time is returned.
     /// </summary>
-    private IFileInfo? FindFile(string fullPath)
+    private IFileInfo? SelectLogFile(string fullPath)
     {
         string fileName = Path.GetFileName(fullPath);
         string? directory = Path.GetDirectoryName(fullPath);
@@ -142,6 +133,12 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
             .OrderByDescending(file => file.LastModified).ThenByDescending(file => file.Name, nameComparer).FirstOrDefault();
     }
 
+    private static string GetLogFilePathSelected(string fullPath, IFileInfo fileInfo)
+    {
+        string? directory = Path.GetDirectoryName(fullPath);
+        return directory == null ? fileInfo.Name : Path.Combine(directory, fileInfo.Name);
+    }
+
     private LogFileResponse CreateResponse(Stream stream, LogFileRequest request, string filePath)
     {
         // The logger may append to the file while it is being sent. Only the bytes that exist now are sent, so the response matches its headers.
@@ -149,7 +146,7 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
 
         if (request.Ranges.Count == 0)
         {
-            LogReturning(totalSize, 0, filePath);
+            LogReturning(filePath, 0, totalSize);
             return new LogFileResponse(LogFileResponseStatus.Complete, 0, totalSize, totalSize, stream);
         }
 
@@ -162,7 +159,7 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
         }
 
         ulong length = end - start + 1;
-        LogReturning(length, start, filePath);
+        LogReturning(filePath, start, length);
 
         stream.Seek((long)start, SeekOrigin.Begin);
         return new LogFileResponse(LogFileResponseStatus.Partial, start, length, totalSize, stream);
@@ -188,5 +185,5 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
     private partial void LogRangeNotSatisfiable(LogFileRequest range, string filePath, ulong fileLength);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Returning {Length} bytes at offset {Offset} from log file '{FilePath}'.")]
-    private partial void LogReturning(ulong length, ulong offset, string filePath);
+    private partial void LogReturning(string filePath, ulong offset, ulong length);
 }

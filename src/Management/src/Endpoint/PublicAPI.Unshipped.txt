@@ -18,11 +18,11 @@ Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponse.Offset.get -> ulo
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponse.Status.get -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponse.TotalSize.get -> ulong
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
-Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.Complete = 1 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
+Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.Complete = 3 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.NotFound = 0 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
-Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.NotReadable = 4 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
-Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.Partial = 2 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
-Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.RangeNotSatisfiable = 3 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
+Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.NotReadable = 1 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
+Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.Partial = 4 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
+Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus.RangeNotSatisfiable = 2 -> Steeltoe.Management.Endpoint.Actuators.LogFile.LogFileResponseStatus
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogRange
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogRange.Deconstruct(out ulong? Start, out ulong? End) -> void
 Steeltoe.Management.Endpoint.Actuators.LogFile.LogRange.End.get -> ulong?

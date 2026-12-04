@@ -12,14 +12,9 @@ public enum LogFileResponseStatus
     NotFound,
 
     /// <summary>
-    /// The entire log file is returned.
+    /// The log file exists, but it could not be read, for example because access was denied.
     /// </summary>
-    Complete,
-
-    /// <summary>
-    /// The requested part of the log file is returned.
-    /// </summary>
-    Partial,
+    NotReadable,
 
     /// <summary>
     /// The requested range does not overlap with the log file.
@@ -27,7 +22,12 @@ public enum LogFileResponseStatus
     RangeNotSatisfiable,
 
     /// <summary>
-    /// The log file exists, but it could not be read, for example because access was denied.
+    /// The entire log file is returned.
     /// </summary>
-    NotReadable
+    Complete,
+
+    /// <summary>
+    /// The requested part of the log file is returned.
+    /// </summary>
+    Partial
 }

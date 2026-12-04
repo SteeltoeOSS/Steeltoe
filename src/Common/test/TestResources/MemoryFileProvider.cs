@@ -205,7 +205,7 @@ public sealed class MemoryFileProvider : IFileProvider
         public bool Exists => true;
         public bool IsDirectory => _fileContents == null;
         public string Name { get; }
-        public string PhysicalPath => null!;
+        public string? PhysicalPath => null;
         public long Length => _fileContents?.Length ?? -1;
         public DateTimeOffset LastModified { get; }
         public Dictionary<string, MemoryFileSystemEntry> Children { get; } = [with(StringComparer.OrdinalIgnoreCase)];
