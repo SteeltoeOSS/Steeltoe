@@ -20,10 +20,11 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_NOLOGO: true
   SOLUTION_FILE: 'src/Steeltoe.All.slnx'
+  TEST_OUTPUT_DIRECTORY: '${{ github.workspace }}/TestOutput'
   COMMON_TEST_ARGS: >-
-    --no-build --configuration Release --logger trx --results-directory ${{ github.workspace }}/TestOutput
-    --blame-crash --blame-hang-timeout 5m
-  COVERAGE_COLLECT_ARGS: --collect "XPlat Code Coverage" --settings coverlet.runsettings
+    --no-build --configuration Release --results-directory '${{ github.workspace }}/TestOutput'
+    --report-gh --report-gh-annotations off --report-gh-step-summary on-failure --report-gh-step-summary-sections test-results
+    --report-trx --crashdump --hangdump --hangdump-timeout 5m --crash-report-if-supported
 
 jobs:
   build:
@@ -109,25 +110,17 @@ jobs:
 
     - name: Test
       id: test
-      run: dotnet test ${{ env.SOLUTION_FILE }} --filter "${{ matrix.skipIntegrationTests == true && 'Category!=MemoryDumps&Category!=GitProperties&Category!=Integration' || 'Category!=MemoryDumps&Category!=GitProperties' }}" ${{ env.COMMON_TEST_ARGS }} ${{ env.COVERAGE_COLLECT_ARGS }}
+      run: dotnet test ${{ env.SOLUTION_FILE }} -p:SkipGitPropertiesBuildTest=true ${{ matrix.skipIntegrationTests == true && '--filter-query "/[(Category!=Integration)&(Category!=MemoryDumps)]"' || '--filter-not-trait "Category=MemoryDumps"' }} ${{ env.COMMON_TEST_ARGS }} --coverlet
 
     - name: Test (memory dumps)
       id: test-memory-dumps
-      run: dotnet test src/Management/test/Endpoint.Test --filter "Category=MemoryDumps" ${{ env.COMMON_TEST_ARGS }} ${{ env.COVERAGE_COLLECT_ARGS }}
+      run: dotnet test src/Management/test/Endpoint.Test --filter-trait "Category=MemoryDumps" ${{ env.COMMON_TEST_ARGS }} --report-trx-filename "MemoryDumps_{asm}_{tfm}_{arch}.trx" --coverlet
 
     - name: Test (git.properties)
       id: test-gitproperties
       run: >-
-        dotnet dotnet-coverage collect -f cobertura -o ${{ github.workspace }}/TestOutput/GitProperties.Build.Test.cobertura.xml --
-        dotnet test src/Management/test/GitProperties.Build.Test --filter "Category!=MemoryDumps" ${{ env.COMMON_TEST_ARGS }}
-
-    - name: Merge subprocess coverage
-      shell: pwsh
-      run: >-
-        ./merge-subprocess-coverage.ps1
-        -CoverageFile ${{ github.workspace }}/TestOutput/GitProperties.Build.Test.cobertura.xml
-        -RepoRoot ${{ github.workspace }}
-        -ProjectRelativePath src/Management/src/GitProperties.Build
+        dotnet dotnet-coverage collect -f cobertura -o '${{ env.TEST_OUTPUT_DIRECTORY }}/GitProperties.Build.Test.cobertura.xml' --
+        dotnet test src/Management/test/GitProperties.Build.Test ${{ env.COMMON_TEST_ARGS }}
 
     - name: Upload crash/hang dumps (on failure)
       if: ${{ !cancelled() && (steps.test.outcome == 'failure' || steps.test-memory-dumps.outcome == 'failure' || steps.test-gitproperties.outcome == 'failure') }}
@@ -135,30 +128,18 @@ jobs:
       with:
         name: FailedTestOutput-${{ matrix.os }}
         path: |
-          ${{ github.workspace }}/TestOutput/**/*.dmp
-          ${{ github.workspace }}/TestOutput/**/Sequence_*.xml
-          ${{ github.workspace }}/TestOutput/**/*.binlog
-          ${{ github.workspace }}/TestOutput/**/*.nettrace
-          ${{ github.workspace }}/TestOutput/**/*.context.txt
+          ${{ env.TEST_OUTPUT_DIRECTORY }}/
+          !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*cobertura*.xml
+          !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*opencover*.xml
         if-no-files-found: ignore
-
-    - name: Report test results
-      if: ${{ !cancelled() && (steps.test.outcome != 'skipped' || steps.test-memory-dumps.outcome != 'skipped' || steps.test-gitproperties.outcome != 'skipped') }}
-      uses: dorny/test-reporter@v3
-      with:
-        name: ${{ matrix.os }} test results
-        reporter: dotnet-trx
-        path: '**/*.trx'
-        fail-on-empty: 'true'
-        fail-on-error: 'false'
 
     - name: Generate code coverage report
       uses: danielpalme/ReportGenerator-GitHub-Action@v5
       with:
-        reports: '**/coverage.opencover.xml;**/*.cobertura.xml'
+        reports: '**/*opencover*.xml;**/*cobertura*.xml'
         targetdir: 'coveragereport'
         reporttypes: 'MarkdownAssembliesSummary;MarkdownSummaryGithub'
-        filefilters: '-*.g.cs'
+        filefilters: '-*.g.cs'   # Workaround for https://github.com/coverlet-coverage/coverlet/issues/2124
         title: 'All Code Coverage (${{ matrix.os }})'
         tag: '${{ github.run_number }}_${{ github.run_id }}'
 
