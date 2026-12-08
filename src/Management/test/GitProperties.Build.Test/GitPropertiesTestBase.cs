@@ -9,7 +9,6 @@ namespace Steeltoe.Management.GitProperties.Build.Test;
 /// class: xUnit v3 parallelizes across test classes but never across methods within the same class, and every test here is dominated by "dotnet
 /// build"/"publish" subprocess time, so this lets the suite's wall-clock approach its slowest single test instead of the sum of all of them.
 /// </summary>
-[Trait("Category", "GitProperties")]
 public abstract class GitPropertiesTestBase : IAsyncLifetime
 {
     internal TestWorkspace Workspace { get; private set; } = null!;

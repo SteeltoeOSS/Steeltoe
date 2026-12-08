@@ -9,13 +9,12 @@
 
   <Import Project="..\..\..\..\shared.props" />
 
+  <PropertyGroup Condition="'$(SkipGitPropertiesBuildTest)' == 'true'">
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- Exposes $(TargetFramework) to runtime code, so the TFM can be changed without adapting existing tests. -->
     <AssemblyMetadata Include="TestTargetFramework" Value="$(TargetFramework)" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- Coverlet is unable to instrument side-loaded assemblies, which is why we use the dotnet-coverage tool. -->
-    <PackageReference Remove="coverlet.collector" />
   </ItemGroup>
 </Project>

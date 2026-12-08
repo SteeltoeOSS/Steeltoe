@@ -22,10 +22,11 @@ env:
   DOTNET_NOLOGO: true
   SOLUTION_FILE: 'src/Steeltoe.All.slnx'
   NUGET_VULNERABLE_PACKAGE_WARNINGS: '"NU1901;NU1902;NU1903;NU1904"'
+  TEST_OUTPUT_DIRECTORY: '${{ github.workspace }}/TestOutput'
   COMMON_TEST_ARGS: >-
-    --no-build --configuration Release --logger trx --results-directory ${{ github.workspace }}/TestOutput
-  COVERAGE_COLLECT_ARGS: >-
-    --collect "XPlat Code Coverage" --settings coverlet.runsettings -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.UseSourceLink=false
+    --no-build --configuration Release --results-directory '${{ github.workspace }}/TestOutput'
+    --report-gh --report-gh-annotations off --report-gh-step-summary on-failure --report-gh-step-summary-sections test-results
+    --report-trx --crashdump --hangdump --hangdump-timeout 5m --crash-report-if-supported
 
 jobs:
   analyze:
@@ -92,8 +93,7 @@ jobs:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       run: >-
         dotnet sonarscanner begin /k:"SteeltoeOSS_steeltoe" /o:"steeltoeoss" /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
-        /d:sonar.host.url="https://sonarcloud.io" /d:sonar.cs.opencover.reportsPaths=**/coverage.opencover.xml
-        /d:sonar.cs.cobertura.reportsPaths=**/*.cobertura.xml
+        /d:sonar.host.url="https://sonarcloud.io" /d:sonar.cs.cobertura.reportsPaths=**/*cobertura*.xml
 
     - name: Restore packages
       run: dotnet restore ${{ env.SOLUTION_FILE }} --verbosity minimal /p:Configuration=Release /p:NuGetAuditLevel=low /p:WarningsNotAsErrors='${{ env.NUGET_VULNERABLE_PACKAGE_WARNINGS }}'
@@ -103,25 +103,23 @@ jobs:
 
     - name: Test
       id: test
-      run: dotnet test ${{ env.SOLUTION_FILE }} --filter "Category!=MemoryDumps&Category!=GitProperties" ${{ env.COMMON_TEST_ARGS }} ${{ env.COVERAGE_COLLECT_ARGS }}
+      run: dotnet test ${{ env.SOLUTION_FILE }} -p:SkipGitPropertiesBuildTest=true --filter-not-trait "Category=MemoryDumps" ${{ env.COMMON_TEST_ARGS }} --coverlet
 
     - name: Test (memory dumps)
       id: test-memory-dumps
-      run: dotnet test src/Management/test/Endpoint.Test --filter "Category=MemoryDumps" ${{ env.COMMON_TEST_ARGS }} ${{ env.COVERAGE_COLLECT_ARGS }}
+      run: dotnet test src/Management/test/Endpoint.Test --filter-trait "Category=MemoryDumps" ${{ env.COMMON_TEST_ARGS }} --report-trx-filename "MemoryDumps_{asm}_{tfm}_{arch}.trx" --coverlet
 
     - name: Test (git.properties)
       id: test-gitproperties
       run: >-
-        dotnet dotnet-coverage collect -f cobertura -o ${{ github.workspace }}/TestOutput/GitProperties.Build.Test.cobertura.xml --
+        dotnet dotnet-coverage collect -f cobertura -o '${{ env.TEST_OUTPUT_DIRECTORY }}/GitProperties.Build.Test.cobertura.xml' --
         dotnet test src/Management/test/GitProperties.Build.Test ${{ env.COMMON_TEST_ARGS }}
 
-    - name: Merge subprocess coverage
-      shell: pwsh
-      run: >-
-        ./merge-subprocess-coverage.ps1
-        -CoverageFile ${{ github.workspace }}/TestOutput/GitProperties.Build.Test.cobertura.xml
-        -RepoRoot ${{ github.workspace }}
-        -ProjectRelativePath src/Management/src/GitProperties.Build
+    - name: End Sonar .NET scanner
+      if: ${{ !cancelled() && steps.sonar_begin.outcome == 'success' }}
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      run: dotnet sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
 
     - name: Upload crash/hang dumps (on failure)
       if: ${{ !cancelled() && (steps.test.outcome == 'failure' || steps.test-memory-dumps.outcome == 'failure' || steps.test-gitproperties.outcome == 'failure') }}
@@ -129,15 +127,6 @@ jobs:
       with:
         name: FailedTestOutput
         path: |
-          ${{ github.workspace }}/TestOutput/**/*.dmp
-          ${{ github.workspace }}/TestOutput/**/Sequence_*.xml
-          ${{ github.workspace }}/TestOutput/**/*.binlog
-          ${{ github.workspace }}/TestOutput/**/*.nettrace
-          ${{ github.workspace }}/TestOutput/**/*.context.txt
+          ${{ env.TEST_OUTPUT_DIRECTORY }}/
+          !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*cobertura*.xml
         if-no-files-found: ignore
-
-    - name: End Sonar .NET scanner
-      if: ${{ !cancelled() && steps.sonar_begin.outcome == 'success' }}
-      env:
-        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      run: dotnet sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
