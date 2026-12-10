@@ -23,6 +23,9 @@
           Based on: https://blog.maartenballiauw.be/post/2020/04/22/referencing-specific-assembly-nuget-package.html.
 		    -->
     </PackageReference>
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="$(MatchTargetFrameworkVersion)">
+      <!-- TEMPORARY WORKAROUND (GHSA-jhxf-6qff-p2jg): remove once System.IdentityModel.Tokens.Jwt pulls in a patched Microsoft.Bcl.Cryptography. -->
+    </PackageReference>
     <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" Version="$(MicrosoftDiagnosticsNETCoreClientVersion)" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="$(MicrosoftDiagnosticsTracingTraceEventVersion)" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="$(SystemIdentityModelVersion)" />
