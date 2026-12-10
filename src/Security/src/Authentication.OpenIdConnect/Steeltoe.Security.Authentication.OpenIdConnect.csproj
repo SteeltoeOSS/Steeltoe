@@ -10,6 +10,9 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="$(MatchTargetFrameworkVersion)" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="$(MatchTargetFrameworkVersion)">
+      <!-- TEMPORARY WORKAROUND (GHSA-jhxf-6qff-p2jg): remove once Microsoft.AspNetCore.Authentication.OpenIdConnect pulls in a patched Microsoft.Bcl.Cryptography. -->
+    </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="$(FoundationalVersion)" />
   </ItemGroup>
 
