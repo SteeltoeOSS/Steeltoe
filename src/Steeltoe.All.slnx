@@ -97,7 +97,6 @@
     <File Path="../.gitattributes" />
     <File Path="../.gitignore" />
     <File Path="../cleanupcode.ps1" />
-    <File Path="../coverlet.runsettings" />
     <File Path="../Directory.Build.targets" />
     <File Path="../nuget.config" />
     <File Path="../PackageReadme.md" />
@@ -108,6 +107,7 @@
     <File Path="../Steeltoe.Debug.ruleset" />
     <File Path="../Steeltoe.Release.ruleset" />
     <File Path="../stylecop.json" />
+    <File Path="../testconfig.json" />
     <File Path="../versions.props" />
   </Folder>
   <Folder Name="/_tools/">

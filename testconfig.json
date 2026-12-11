@@ -1,0 +1,16 @@
+{
+  "$schema": "https://xunit.net/schema/current/xunit.testconfig.schema.json",
+  "xUnit": {
+    "showLiveOutput": true,
+    "failWarns": true
+  },
+  "platformOptions": {
+    "Coverlet": {
+      "format": "opencover",
+      "exclude": "[ConfigurationSchemaGenerator]*",
+      "excludeByFile": "**/*.g.cs",
+      "skipAutoProps": true,
+      "excludeByAttribute": "ObsoleteAttribute,GeneratedCodeAttribute,ExcludeFromCodeCoverageAttribute"
+    }
+  }
+}

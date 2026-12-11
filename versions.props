@@ -29,9 +29,8 @@
     <SystemCommandLineVersion>3.0.*</SystemCommandLineVersion>
     <SystemIdentityModelVersion>8.23.*</SystemIdentityModelVersion>
     <SystemSqlClientVersion>4.9.*</SystemSqlClientVersion>
-    <TestSdkVersion>18.12.*</TestSdkVersion>
-    <XunitVersion>3.2.*</XunitVersion>
-    <XunitVisualStudioVersion>4.0.*</XunitVisualStudioVersion>
+    <TestingPlatformVersion>2.5.*</TestingPlatformVersion>
+    <XunitVersion>4.0.*</XunitVersion>
   </PropertyGroup>
 
   <PropertyGroup>

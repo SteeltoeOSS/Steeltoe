@@ -22,9 +22,11 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_NOLOGO: true
   SOLUTION_FILE: 'src/Steeltoe.${{ inputs.component }}.slnf'
+  TEST_OUTPUT_DIRECTORY: '${{ github.workspace }}/TestOutput'
   COMMON_TEST_ARGS: >-
-    --no-build --configuration Release --logger trx --results-directory ${{ github.workspace }}/TestOutput
-    --blame-crash --blame-hang-timeout 5m
+    --no-build --configuration Release --results-directory '${{ github.workspace }}/TestOutput'
+    --report-gh --report-gh-annotations off --report-gh-step-summary on-failure --report-gh-step-summary-sections test-results
+    --report-trx --crashdump --hangdump --hangdump-timeout 5m --crash-report-if-supported
 
 jobs:
   build:
@@ -96,12 +98,12 @@ jobs:
 
     - name: Test
       id: test
-      run: dotnet test ${{ env.SOLUTION_FILE }} --filter "Category!=MemoryDumps" ${{ env.COMMON_TEST_ARGS }}
+      run: dotnet test ${{ env.SOLUTION_FILE }} --filter-not-trait "Category=MemoryDumps" ${{ env.COMMON_TEST_ARGS }}
 
     - name: Test (memory dumps)
       id: test-memory-dumps
       if: ${{ inputs.component == 'Management' }}
-      run: dotnet test src/Management/test/Endpoint.Test --filter "Category=MemoryDumps" ${{ env.COMMON_TEST_ARGS }}
+      run: dotnet test src/Management/test/Endpoint.Test --filter-trait "Category=MemoryDumps" ${{ env.COMMON_TEST_ARGS }} --report-trx-filename "MemoryDumps_{asm}_{tfm}_{arch}.trx"
 
     - name: Upload crash/hang dumps (on failure)
       if: ${{ !cancelled() && (steps.test.outcome == 'failure' || steps.test-memory-dumps.outcome == 'failure') }}
@@ -109,19 +111,6 @@ jobs:
       with:
         name: FailedTestOutput-${{ inputs.OS }}-latest
         path: |
-          ${{ github.workspace }}/TestOutput/**/*.dmp
-          ${{ github.workspace }}/TestOutput/**/Sequence_*.xml
-          ${{ github.workspace }}/TestOutput/**/*.binlog
-          ${{ github.workspace }}/TestOutput/**/*.nettrace
-          ${{ github.workspace }}/TestOutput/**/*.context.txt
+          ${{ env.TEST_OUTPUT_DIRECTORY }}/
+          !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*cobertura*.xml
         if-no-files-found: ignore
-
-    - name: Report test results
-      if: ${{ !cancelled() && (steps.test.outcome != 'skipped' || steps.test-memory-dumps.outcome != 'skipped') }}
-      uses: dorny/test-reporter@v3
-      with:
-        name: ${{ inputs.OS }}-latest test results
-        reporter: dotnet-trx
-        path: '**/*.trx'
-        fail-on-empty: 'true'
-        fail-on-error: 'false'
