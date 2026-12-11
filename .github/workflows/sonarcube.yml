@@ -93,7 +93,7 @@ jobs:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       run: >-
         dotnet sonarscanner begin /k:"SteeltoeOSS_steeltoe" /o:"steeltoeoss" /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
-        /d:sonar.host.url="https://sonarcloud.io" /d:sonar.cs.cobertura.reportsPaths=**/*cobertura*.xml
+        /d:sonar.host.url="https://sonarcloud.io" /d:sonar.cs.opencover.reportsPaths=**/*opencover*.xml /d:sonar.cs.cobertura.reportsPaths=**/*cobertura*.xml
 
     - name: Restore packages
       run: dotnet restore ${{ env.SOLUTION_FILE }} --verbosity minimal /p:Configuration=Release /p:NuGetAuditLevel=low /p:WarningsNotAsErrors='${{ env.NUGET_VULNERABLE_PACKAGE_WARNINGS }}'
@@ -129,4 +129,5 @@ jobs:
         path: |
           ${{ env.TEST_OUTPUT_DIRECTORY }}/
           !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*cobertura*.xml
+          !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*opencover*.xml
         if-no-files-found: ignore

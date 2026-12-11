@@ -130,12 +130,13 @@ jobs:
         path: |
           ${{ env.TEST_OUTPUT_DIRECTORY }}/
           !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*cobertura*.xml
+          !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*opencover*.xml
         if-no-files-found: ignore
 
     - name: Generate code coverage report
       uses: danielpalme/ReportGenerator-GitHub-Action@v5
       with:
-        reports: '**/*cobertura*.xml'
+        reports: '**/*opencover*.xml;**/*cobertura*.xml'
         targetdir: 'coveragereport'
         reporttypes: 'MarkdownAssembliesSummary;MarkdownSummaryGithub'
         filefilters: '-*.g.cs'   # Workaround for https://github.com/coverlet-coverage/coverlet/issues/2124
