@@ -398,12 +398,12 @@ public sealed class GenerateGitPropertiesCacheTask : Task
 
         if (value.StartsWith(refsHeadsPrefix, StringComparison.Ordinal))
         {
-            return value.Substring(refsHeadsPrefix.Length);
+            return value.Substring(refsHeadsPrefix.Length).Trim();
         }
 
         if (value.StartsWith(originPrefix, StringComparison.Ordinal))
         {
-            return value.Substring(originPrefix.Length);
+            return value.Substring(originPrefix.Length).Trim();
         }
 
         return value;
