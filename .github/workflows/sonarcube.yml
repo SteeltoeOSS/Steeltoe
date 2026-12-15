@@ -26,7 +26,8 @@ env:
   COMMON_TEST_ARGS: >-
     --no-build --configuration Release --results-directory '${{ github.workspace }}/TestOutput'
     --report-gh --report-gh-annotations off --report-gh-step-summary on-failure --report-gh-step-summary-sections test-results
-    --report-trx --crashdump --hangdump --hangdump-timeout 5m --crash-report-if-supported --crashdump-type Triage
+    --report-trx --hangdump --hangdump-timeout 5m --hangdump-type Full
+    --crashdump --crashdump-type Full --crash-report-if-supported
 
 jobs:
   analyze:
@@ -131,3 +132,4 @@ jobs:
           !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*cobertura*.xml
           !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*opencover*.xml
         if-no-files-found: ignore
+        retention-days: 14
