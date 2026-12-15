@@ -7,6 +7,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Prometheus\Steeltoe.Management.Prometheus.csproj" />
-    <ProjectReference Include="..\Endpoint.Test\Steeltoe.Management.Endpoint.Test.csproj" />
+    <ProjectReference Include="..\..\..\Configuration\src\CloudFoundry\Steeltoe.Configuration.CloudFoundry.csproj" />
   </ItemGroup>
 </Project>

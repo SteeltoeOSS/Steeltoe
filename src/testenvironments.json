@@ -5,11 +5,6 @@
       "name": "Ubuntu",
       "type": "wsl",
       "wslDistribution": "Ubuntu"
-    },
-    {
-      "name": "Ubuntu-22.04",
-      "type": "wsl",
-      "wslDistribution": "Ubuntu-22.04"
     }
   ]
 }

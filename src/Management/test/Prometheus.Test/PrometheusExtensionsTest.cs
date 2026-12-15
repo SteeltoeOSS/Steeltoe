@@ -13,7 +13,6 @@ using Steeltoe.Configuration.CloudFoundry;
 using Steeltoe.Management.Endpoint;
 using Steeltoe.Management.Endpoint.Actuators.CloudFoundry;
 using Steeltoe.Management.Endpoint.Configuration;
-using Steeltoe.Management.Endpoint.Test;
 
 namespace Steeltoe.Management.Prometheus.Test;
 
