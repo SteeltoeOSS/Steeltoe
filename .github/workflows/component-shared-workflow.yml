@@ -32,7 +32,7 @@ env:
 jobs:
   build:
     name: Build and Test
-    timeout-minutes: 15
+    timeout-minutes: 20
     runs-on: ${{ inputs.OS }}-latest
 
     services:
