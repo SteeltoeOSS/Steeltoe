@@ -21,10 +21,6 @@ env:
   DOTNET_NOLOGO: true
   SOLUTION_FILE: 'src/Steeltoe.All.slnx'
   TEST_OUTPUT_DIRECTORY: '${{ github.workspace }}/TestOutput'
-  COMMON_TEST_ARGS: >-
-    --no-build --configuration Release --results-directory '${{ github.workspace }}/TestOutput'
-    --report-gh --report-gh-annotations off --report-gh-step-summary on-failure --report-gh-step-summary-sections test-results
-    --report-trx --crashdump --hangdump --hangdump-timeout 5m --crash-report-if-supported
 
 jobs:
   build:
@@ -42,6 +38,13 @@ jobs:
         - os: macos-latest
           skipIntegrationTests: true
     runs-on: ${{ matrix.os }}
+
+    env:
+      COMMON_TEST_ARGS: >-
+        --no-build --configuration Release --results-directory '${{ github.workspace }}/TestOutput'
+        --report-gh --report-gh-annotations off --report-gh-step-summary on-failure --report-gh-step-summary-sections test-results
+        --report-trx --hangdump --hangdump-timeout 5m --hangdump-type ${{ matrix.os == 'macos-latest' && 'Triage' || 'Full' }}
+        --crashdump --crashdump-type ${{ matrix.os == 'macos-latest' && 'Triage' || 'Full' }} --crash-report-if-supported
 
     services:
       eurekaServer:
@@ -132,6 +135,7 @@ jobs:
           !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*cobertura*.xml
           !${{ env.TEST_OUTPUT_DIRECTORY }}/**/*opencover*.xml
         if-no-files-found: ignore
+        retention-days: 14
 
     - name: Generate code coverage report
       uses: danielpalme/ReportGenerator-GitHub-Action@v5
