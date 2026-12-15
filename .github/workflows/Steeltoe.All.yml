@@ -24,7 +24,7 @@ env:
   COMMON_TEST_ARGS: >-
     --no-build --configuration Release --results-directory '${{ github.workspace }}/TestOutput'
     --report-gh --report-gh-annotations off --report-gh-step-summary on-failure --report-gh-step-summary-sections test-results
-    --report-trx --crashdump --hangdump --hangdump-timeout 5m --crash-report-if-supported
+    --report-trx --crashdump --hangdump --hangdump-timeout 5m --crash-report-if-supported --crashdump-type Triage
 
 jobs:
   build:
