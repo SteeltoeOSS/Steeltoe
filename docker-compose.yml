@@ -1,11 +1,11 @@
 # Starts Eureka Server and Spring Cloud Config Server for running Configuration integration tests locally.
 #
 # Usage:
-#   docker compose up -d
+#   docker-compose up --detach
 #   Start-Sleep -Seconds 15   # wait for servers to be ready
 #
 # Run all Configuration integration tests:
-#   dotnet test src/Configuration --filter "Category=Integration"
+#   dotnet test src/Configuration --filter-trait "Category=Integration"
 #
 # To generate a new OAEP-encrypted test vector (for Encryption.Test):
 #   Invoke-RestMethod -Method Post -Uri "http://localhost:8888/encrypt" `
