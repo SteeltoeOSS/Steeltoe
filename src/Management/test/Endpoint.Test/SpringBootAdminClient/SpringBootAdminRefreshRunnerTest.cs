@@ -183,6 +183,79 @@ public sealed class SpringBootAdminRefreshRunnerTest
     }
 
     [Fact]
+    public async Task FailsOnNonStringMetadataValues()
+    {
+        var appSettings = new Dictionary<string, string?>
+        {
+            ["Spring:Boot:Admin:Client:Url"] = "http://spring-boot-admin-server.com:9090",
+            ["Spring:Boot:Admin:Client:BaseUrl"] = "http://www.test-app.com:8080"
+        };
+
+        WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
+        builder.Configuration.AddInMemoryCollection(appSettings);
+        builder.Services.AddSpringBootAdminClient();
+
+        builder.Services.Configure<SpringBootAdminClientOptions>(options =>
+        {
+            options.Metadata["user.name"] = "test-username";
+            options.Metadata["management.port"] = 8081;
+            options.Metadata["ssl.enabled"] = true;
+            options.Metadata["environment"] = null!;
+
+            options.Metadata["tags"] = new Dictionary<string, string>
+            {
+                ["region"] = "eu-west-1"
+            };
+        });
+
+        await using WebApplication app = builder.Build();
+        var runner = app.Services.GetRequiredService<SpringBootAdminRefreshRunner>();
+
+        Func<Task> action = async () => await runner.RunAsync(true, TestContext.Current.CancellationToken);
+
+        string[] errorsExpected =
+        [
+            "Metadata value for key 'management.port' must be a string",
+            "Metadata value for key 'ssl.enabled' must be a string",
+            "Metadata value for key 'environment' must be a string",
+            "Metadata value for key 'tags' must be a string"
+        ];
+
+        await action.Should().ThrowExactlyAsync<OptionsValidationException>().WithMessage(string.Join("; ", errorsExpected));
+    }
+
+    [Fact]
+    public async Task FailsOnComplexMetadataInConfiguration()
+    {
+        var appSettings = new Dictionary<string, string?>
+        {
+            ["Spring:Boot:Admin:Client:Url"] = "http://spring-boot-admin-server.com:9090",
+            ["Spring:Boot:Admin:Client:BaseUrl"] = "http://www.test-app.com:8080",
+            ["Spring:Boot:Admin:Client:Metadata:user.name"] = "test-username",
+            ["Spring:Boot:Admin:Client:Metadata:tags:region"] = "eu-west-1",
+            ["Spring:Boot:Admin:Client:Metadata:endpoints:0"] = "health",
+            ["Spring:Boot:Admin:Client:Metadata:endpoints:1"] = "info"
+        };
+
+        WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
+        builder.Configuration.AddInMemoryCollection(appSettings);
+        builder.Services.AddSpringBootAdminClient();
+
+        await using WebApplication app = builder.Build();
+        var runner = app.Services.GetRequiredService<SpringBootAdminRefreshRunner>();
+
+        Func<Task> action = async () => await runner.RunAsync(true, TestContext.Current.CancellationToken);
+
+        string[] errorsExpected =
+        [
+            "Metadata value for key 'endpoints' must be a string",
+            "Metadata value for key 'tags' must be a string"
+        ];
+
+        await action.Should().ThrowExactlyAsync<OptionsValidationException>().WithMessage(string.Join("; ", errorsExpected));
+    }
+
+    [Fact]
     public async Task BindsApplicationNameFromSpringConfiguration()
     {
         var appSettings = new Dictionary<string, string?>
