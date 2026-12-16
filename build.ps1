@@ -7,9 +7,8 @@ $testResultsDirectory = "$artifactsDirectory/test-results"
 $coverageReportDirectory = "$artifactsDirectory/coverage-report"
 $packagesDirectory = "$artifactsDirectory/packages"
 
-# Running as early as possible because docker-compose currently doesn't contain health checks.
-# See https://github.com/SteeltoeOSS/Dockerfiles/issues/66.
-docker-compose up --pull always --detach --wait
+# Start Eureka Server and Config Server for integration tests, waiting until both report healthy.
+docker compose up --detach --wait
 
 Write-Host "$(pwsh --version)"
 Write-Host ".NET SDK $(dotnet --version)"
