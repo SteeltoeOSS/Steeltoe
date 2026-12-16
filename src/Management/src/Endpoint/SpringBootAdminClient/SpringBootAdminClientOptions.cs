@@ -75,7 +75,7 @@ public sealed class SpringBootAdminClientOptions : IValidateCertificatesOptions
     public TimeSpan RefreshInterval { get; set; } = TimeSpan.FromSeconds(15);
 
     /// <summary>
-    /// Gets metadata to use when registering with Spring Boot Admin server.
+    /// Gets metadata to use when registering with Spring Boot Admin server. Values must be strings.
     /// </summary>
     public IDictionary<string, object> Metadata { get; } = new Dictionary<string, object>();
 }

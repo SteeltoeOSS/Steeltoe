@@ -135,9 +135,24 @@ internal sealed partial class SpringBootAdminRefreshRunner
             }
         }
 
+        ValidateMetadata(options, errors);
+
         if (errors.Count > 0)
         {
             throw new OptionsValidationException(Options.DefaultName, typeof(SpringBootAdminClientOptions), errors);
+        }
+    }
+
+    private static void ValidateMetadata(SpringBootAdminClientOptions options, List<string> errors)
+    {
+        // Spring Boot Admin expects metadata to be a string map. Since v4, a value that is an object or array is rejected, and the
+        // result of sending null differs between versions. Instead of guessing a conversion, require string values.
+        foreach ((string key, object? value) in options.Metadata)
+        {
+            if (value is not string)
+            {
+                errors.Add($"{nameof(SpringBootAdminClientOptions.Metadata)} value for key '{key}' must be a string");
+            }
         }
     }
 

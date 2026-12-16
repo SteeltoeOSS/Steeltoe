@@ -936,7 +936,7 @@
                       "additionalProperties": {
                         "type": "object"
                       },
-                      "description": "Gets metadata to use when registering with Spring Boot Admin server."
+                      "description": "Gets metadata to use when registering with Spring Boot Admin server. Values must be strings."
                     },
                     "PreferIPAddress": {
                       "type": "boolean",
