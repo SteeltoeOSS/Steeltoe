@@ -10,6 +10,7 @@ on:
     - '*.ruleset'
     - nuget.config
     - .config/dotnet-tools.json
+    - docker-compose.yml
     - .github/workflows/component-shared-workflow.yml
     - .github/workflows/component-configuration.yml
     - src/Configuration/**

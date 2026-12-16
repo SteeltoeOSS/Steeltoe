@@ -1,8 +1,8 @@
-# Starts Eureka Server and Spring Cloud Config Server for running Configuration integration tests locally.
+# Starts Eureka Server and Spring Cloud Config Server for running Configuration integration tests.
+# Used both locally and by the GitHub Actions workflows.
 #
 # Usage:
-#   docker-compose up --detach
-#   Start-Sleep -Seconds 15   # wait for servers to be ready
+#   docker compose up --detach --wait   # returns once both servers report healthy
 #
 # Run all Configuration integration tests:
 #   dotnet test src/Configuration --filter-trait "Category=Integration"
