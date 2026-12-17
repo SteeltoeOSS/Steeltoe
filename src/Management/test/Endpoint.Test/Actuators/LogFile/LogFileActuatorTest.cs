@@ -130,10 +130,7 @@ public sealed class LogFileActuatorTest
     [InlineData("logs/", "'Management:Endpoints:LogFile:FilePath' must refer to a file, but 'logs/' is a directory.")]
     public async Task Fails_at_startup_when_file_path_is_invalid(string filePath, string expectedError)
     {
-        WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
-        builder.Configuration.AddInMemoryCollection(GetAppSettings(filePath));
-        builder.Services.AddLogFileActuator();
-        await using WebApplication app = builder.Build();
+        await using HostWrapper app = BuildHost(GetAppSettings(filePath));
 
         // ReSharper disable once AccessToDisposedClosure
         Func<Task> action = async () => await app.StartAsync(TestContext.Current.CancellationToken);
@@ -146,10 +143,7 @@ public sealed class LogFileActuatorTest
     public async Task Fails_at_startup_when_file_path_is_network_share_without_file_name()
     {
         // Backslashes only separate path segments on Windows. Elsewhere, this is a valid file name.
-        WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
-        builder.Configuration.AddInMemoryCollection(GetAppSettings(@"\\server\share"));
-        builder.Services.AddLogFileActuator();
-        await using WebApplication app = builder.Build();
+        await using HostWrapper app = BuildHost(GetAppSettings(@"\\server\share"));
 
         // ReSharper disable once AccessToDisposedClosure
         Func<Task> action = async () => await app.StartAsync(TestContext.Current.CancellationToken);
@@ -163,10 +157,7 @@ public sealed class LogFileActuatorTest
     [Fact]
     public async Task Fails_at_startup_when_file_path_contains_invalid_characters()
     {
-        WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
-        builder.Configuration.AddInMemoryCollection(GetAppSettings("logs/app\0.log"));
-        builder.Services.AddLogFileActuator();
-        await using WebApplication app = builder.Build();
+        await using HostWrapper app = BuildHost(GetAppSettings("logs/app\0.log"));
 
         // ReSharper disable once AccessToDisposedClosure
         Func<Task> action = async () => await app.StartAsync(TestContext.Current.CancellationToken);
@@ -181,17 +172,30 @@ public sealed class LogFileActuatorTest
         var fileProvider = new MemoryFileProvider();
         fileProvider.IncludeDirectory(LogDirectory);
 
-        WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
-        builder.Configuration.AddInMemoryCollection(GetAppSettings(LogDirectory));
-        builder.Services.AddKeyedSingleton<IFileProvider>(LogFileEndpointHandler.FileProviderServiceKey, fileProvider);
-        builder.Services.AddLogFileActuator();
-        await using WebApplication app = builder.Build();
+        await using HostWrapper app = BuildHost(GetAppSettings(LogDirectory), fileProvider);
 
         // ReSharper disable once AccessToDisposedClosure
         Func<Task> action = async () => await app.StartAsync(TestContext.Current.CancellationToken);
 
         await action.Should().ThrowExactlyAsync<OptionsValidationException>()
             .WithMessage($"'Management:Endpoints:LogFile:FilePath' must refer to a file, but '{LogDirectory}' is a directory.");
+    }
+
+    [Fact]
+    public async Task Fails_at_startup_when_relative_file_path_is_a_directory_in_content_root()
+    {
+        using var contentRoot = new Sandbox();
+
+        var fileProvider = new MemoryFileProvider();
+        fileProvider.IncludeDirectory(Path.Combine(contentRoot.FullPath, "logs"));
+
+        await using HostWrapper app = BuildHost(GetAppSettings("logs"), fileProvider, contentRootPath: contentRoot.FullPath);
+
+        // ReSharper disable once AccessToDisposedClosure
+        Func<Task> action = async () => await app.StartAsync(TestContext.Current.CancellationToken);
+
+        await action.Should().ThrowExactlyAsync<OptionsValidationException>()
+            .WithMessage("'Management:Endpoints:LogFile:FilePath' must refer to a file, but 'logs' is a directory.");
     }
 
     [Theory]
@@ -637,14 +641,17 @@ public sealed class LogFileActuatorTest
         var appSettingsFileProvider = new MemoryFileProvider();
         appSettingsFileProvider.IncludeAppSettingsJsonFile(validAppSettingsJson);
 
-        WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
-        builder.Configuration.AddInMemoryAppSettingsJsonFile(appSettingsFileProvider);
-        builder.Services.AddKeyedSingleton<IFileProvider>(LogFileEndpointHandler.FileProviderServiceKey, CreateFileProvider(LogFileContent));
-        builder.Services.AddLogFileActuator();
-        builder.Services.AddHypermediaActuator();
+        using var contentRoot = new Sandbox();
 
-        await using HostWrapper host = HostWrapper.Wrap(builder.Build());
-        await host.StartAsync(TestContext.Current.CancellationToken);
+        var logFileProvider = new MemoryFileProvider();
+        logFileProvider.IncludeFile(Path.Combine(contentRoot.FullPath, "logs", "app.log"), LogFileContent);
+
+        await using HostWrapper host = await StartHostAsync(null, logFileProvider, configureBuilder: builder =>
+        {
+            builder.Configuration.AddInMemoryAppSettingsJsonFile(appSettingsFileProvider);
+            builder.Services.AddHypermediaActuator();
+        }, contentRootPath: contentRoot.FullPath);
+
         using HttpClient httpClient = host.GetTestClient();
 
         await AssertActuatorsRespondAsync(httpClient);
@@ -782,7 +789,7 @@ public sealed class LogFileActuatorTest
         };
 
         await using HostWrapper host = await StartHostAsync(appSettings, CreateFileProvider(LogFileContent),
-            configureServices: services => services.AddHypermediaActuator());
+            configureBuilder: builder => builder.Services.AddHypermediaActuator());
 
         using HttpClient httpClient = host.GetTestClient();
 
@@ -934,8 +941,16 @@ public sealed class LogFileActuatorTest
         return new CapturingLoggerProvider((category, level) => category == typeof(LogFileEndpointHandler).FullName && level >= LogLevel.Debug);
     }
 
-    private static async Task<HostWrapper> StartHostAsync(Dictionary<string, string?> appSettings, IFileProvider? fileProvider = null,
-        ILoggerProvider? loggerProvider = null, Action<IServiceCollection>? configureServices = null, string? contentRootPath = null)
+    private static async Task<HostWrapper> StartHostAsync(Dictionary<string, string?>? appSettings, IFileProvider? fileProvider = null,
+        ILoggerProvider? loggerProvider = null, Action<WebApplicationBuilder>? configureBuilder = null, string? contentRootPath = null)
+    {
+        HostWrapper host = BuildHost(appSettings, fileProvider, loggerProvider, configureBuilder, contentRootPath);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        return host;
+    }
+
+    private static HostWrapper BuildHost(Dictionary<string, string?>? appSettings, IFileProvider? fileProvider = null, ILoggerProvider? loggerProvider = null,
+        Action<WebApplicationBuilder>? configureBuilder = null, string? contentRootPath = null)
     {
         var appOptions = new WebApplicationOptions
         {
@@ -944,7 +959,10 @@ public sealed class LogFileActuatorTest
 
         WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create(appOptions);
 
-        builder.Configuration.AddInMemoryCollection(appSettings);
+        if (appSettings != null)
+        {
+            builder.Configuration.AddInMemoryCollection(appSettings);
+        }
 
         if (loggerProvider != null)
         {
@@ -958,11 +976,9 @@ public sealed class LogFileActuatorTest
         }
 
         builder.Services.AddLogFileActuator();
-        configureServices?.Invoke(builder.Services);
+        configureBuilder?.Invoke(builder);
 
-        HostWrapper host = HostWrapper.Wrap(builder.Build());
-        await host.StartAsync(TestContext.Current.CancellationToken);
-        return host;
+        return HostWrapper.Wrap(builder.Build());
     }
 
     private static async Task<HttpResponseMessage> SendGetRequestAsync(HttpClient httpClient, string? rangeHeader)
