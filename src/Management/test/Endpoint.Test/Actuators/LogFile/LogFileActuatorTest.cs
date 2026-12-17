@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Serilog;
@@ -36,6 +37,7 @@ public sealed class LogFileActuatorTest
     public async Task Registers_dependent_services()
     {
         var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment>(FakeHostEnvironment.Instance);
         services.AddSingleton<IConfiguration>(_ => new ConfigurationBuilder().Build());
         services.AddLogFileActuator();
         await using ServiceProvider serviceProvider = services.BuildServiceProvider(true);
@@ -50,6 +52,7 @@ public sealed class LogFileActuatorTest
     public async Task Configures_default_settings()
     {
         var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment>(FakeHostEnvironment.Instance);
         services.AddSingleton<IConfiguration>(_ => new ConfigurationBuilder().Build());
         services.AddLogFileActuator();
         await using ServiceProvider serviceProvider = services.BuildServiceProvider(true);
@@ -81,6 +84,7 @@ public sealed class LogFileActuatorTest
         };
 
         var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment>(FakeHostEnvironment.Instance);
         services.AddSingleton<IConfiguration>(_ => new ConfigurationBuilder().AddInMemoryCollection(appSettings).Build());
         services.AddLogFileActuator();
         await using ServiceProvider serviceProvider = services.BuildServiceProvider(true);
@@ -107,6 +111,7 @@ public sealed class LogFileActuatorTest
         };
 
         var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment>(FakeHostEnvironment.Instance);
         services.AddSingleton<IConfiguration>(_ => new ConfigurationBuilder().AddInMemoryCollection(appSettings).Build());
         services.AddLogFileActuator();
         await using ServiceProvider serviceProvider = services.BuildServiceProvider(true);
@@ -388,12 +393,16 @@ public sealed class LogFileActuatorTest
     [Theory]
     [InlineData("app.log")]
     [InlineData("app*.log")]
-    public async Task Endpoint_resolves_relative_path_from_base_directory(string fileName)
+    public async Task Endpoint_resolves_relative_path_from_content_root(string fileName)
     {
-        var fileProvider = new MemoryFileProvider();
-        fileProvider.IncludeFile(Path.Combine(AppContext.BaseDirectory, "logs", "app.log"), LogFileContent);
+        using var contentRoot = new Sandbox();
 
-        await using HostWrapper host = await StartHostAsync(GetAppSettings(Path.Combine("logs", fileName)), fileProvider);
+        var fileProvider = new MemoryFileProvider();
+        fileProvider.IncludeFile(Path.Combine(contentRoot.FullPath, "logs", "app.log"), LogFileContent);
+
+        await using HostWrapper host =
+            await StartHostAsync(GetAppSettings(Path.Combine("logs", fileName)), fileProvider, contentRootPath: contentRoot.FullPath);
+
         using HttpClient httpClient = host.GetTestClient();
 
         using HttpResponseMessage response = await SendGetRequestAsync(httpClient, null);
@@ -926,9 +935,15 @@ public sealed class LogFileActuatorTest
     }
 
     private static async Task<HostWrapper> StartHostAsync(Dictionary<string, string?> appSettings, IFileProvider? fileProvider = null,
-        ILoggerProvider? loggerProvider = null, Action<IServiceCollection>? configureServices = null)
+        ILoggerProvider? loggerProvider = null, Action<IServiceCollection>? configureServices = null, string? contentRootPath = null)
     {
-        WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create();
+        var appOptions = new WebApplicationOptions
+        {
+            ContentRootPath = contentRootPath
+        };
+
+        WebApplicationBuilder builder = TestWebApplicationBuilderFactory.Create(appOptions);
+
         builder.Configuration.AddInMemoryCollection(appSettings);
 
         if (loggerProvider != null)

@@ -4,6 +4,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Steeltoe.Common;
 using Steeltoe.Management.Endpoint.Configuration;
@@ -25,15 +26,18 @@ internal sealed class ValidateLogFileEndpointOptions : IValidateOptions<LogFileE
 
     private readonly IOptionsMonitor<ManagementOptions> _managementOptionsMonitor;
     private readonly IFileProvider _fileProvider;
+    private readonly IHostEnvironment _hostEnvironment;
 
     public ValidateLogFileEndpointOptions(IOptionsMonitor<ManagementOptions> managementOptionsMonitor,
-        [FromKeyedServices(LogFileEndpointHandler.FileProviderServiceKey)] IFileProvider fileProvider)
+        [FromKeyedServices(LogFileEndpointHandler.FileProviderServiceKey)] IFileProvider fileProvider, IHostEnvironment hostEnvironment)
     {
         ArgumentNullException.ThrowIfNull(managementOptionsMonitor);
         ArgumentNullException.ThrowIfNull(fileProvider);
+        ArgumentNullException.ThrowIfNull(hostEnvironment);
 
         _managementOptionsMonitor = managementOptionsMonitor;
         _fileProvider = fileProvider;
+        _hostEnvironment = hostEnvironment;
     }
 
     public ValidateOptionsResult Validate(string? name, LogFileEndpointOptions options)
@@ -46,7 +50,7 @@ internal sealed class ValidateLogFileEndpointOptions : IValidateOptions<LogFileE
             return ValidateOptionsResult.Success;
         }
 
-        string? errorMessage = ValidateFilePath(options.FilePath, _fileProvider);
+        string? errorMessage = ValidateFilePath(options.FilePath, _hostEnvironment.ContentRootPath, _fileProvider);
         return errorMessage == null ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errorMessage);
     }
 
@@ -57,7 +61,7 @@ internal sealed class ValidateLogFileEndpointOptions : IValidateOptions<LogFileE
     /// <returns>
     /// A description of the problem, or <c>null</c> when the path is valid.
     /// </returns>
-    internal static string? ValidateFilePath(string filePath, IFileProvider fileProvider)
+    internal static string? ValidateFilePath(string filePath, string contentRootPath, IFileProvider fileProvider)
     {
         ReadOnlySpan<char> filePathSpan = filePath.AsSpan();
 
@@ -73,7 +77,7 @@ internal sealed class ValidateLogFileEndpointOptions : IValidateOptions<LogFileE
             return $"'{FilePathKey}' contains characters that are not valid in a path.";
         }
 
-        string fullPath = Path.GetFullPath(filePath, AppContext.BaseDirectory);
+        string fullPath = Path.GetFullPath(filePath, contentRootPath);
 
         if (fileNameSpan.Length == 0 || IsExistingDirectory(fullPath, fileProvider))
         {

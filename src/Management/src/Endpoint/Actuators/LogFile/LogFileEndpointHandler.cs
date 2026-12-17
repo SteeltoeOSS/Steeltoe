@@ -5,6 +5,7 @@
 using System.IO.Enumeration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Steeltoe.Management.Configuration;
@@ -23,19 +24,22 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
 
     private readonly IOptionsMonitor<LogFileEndpointOptions> _optionsMonitor;
     private readonly IFileProvider _fileProvider;
+    private readonly IHostEnvironment _hostEnvironment;
     private readonly ILogger<LogFileEndpointHandler> _logger;
 
     public EndpointOptions Options => _optionsMonitor.CurrentValue;
 
     public LogFileEndpointHandler(IOptionsMonitor<LogFileEndpointOptions> optionsMonitor,
-        [FromKeyedServices(FileProviderServiceKey)] IFileProvider fileProvider, ILoggerFactory loggerFactory)
+        [FromKeyedServices(FileProviderServiceKey)] IFileProvider fileProvider, IHostEnvironment hostEnvironment, ILoggerFactory loggerFactory)
     {
         ArgumentNullException.ThrowIfNull(optionsMonitor);
         ArgumentNullException.ThrowIfNull(fileProvider);
+        ArgumentNullException.ThrowIfNull(hostEnvironment);
         ArgumentNullException.ThrowIfNull(loggerFactory);
 
         _optionsMonitor = optionsMonitor;
         _fileProvider = fileProvider;
+        _hostEnvironment = hostEnvironment;
         _logger = loggerFactory.CreateLogger<LogFileEndpointHandler>();
     }
 
@@ -54,7 +58,7 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
         }
 
         // The options are validated when they are loaded, but the file system may have changed since then.
-        string? errorMessage = ValidateLogFileEndpointOptions.ValidateFilePath(filePath, _fileProvider);
+        string? errorMessage = ValidateLogFileEndpointOptions.ValidateFilePath(filePath, _hostEnvironment.ContentRootPath, _fileProvider);
 
         if (errorMessage != null)
         {
@@ -62,7 +66,7 @@ internal sealed partial class LogFileEndpointHandler : ILogFileEndpointHandler
             return Task.FromResult(LogFileResponse.NotFound);
         }
 
-        string fullPath = Path.GetFullPath(filePath, AppContext.BaseDirectory);
+        string fullPath = Path.GetFullPath(filePath, _hostEnvironment.ContentRootPath);
         Stream stream;
 
         try
