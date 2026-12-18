@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Steeltoe.Common.TestResources;
 using Steeltoe.Management.Endpoint.Actuators.All;
@@ -41,7 +42,7 @@ public sealed class AllActuatorsTest
 
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(_ => new ConfigurationBuilder().Build());
-        services.AddSingleton<IWebHostEnvironment, FakeWebHostEnvironment>();
+        services.AddSingleton<IHostEnvironment>(FakeHostEnvironment.Instance);
         services.AddAllActuators();
         await using ServiceProvider serviceProvider = services.BuildServiceProvider(true);
 

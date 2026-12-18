@@ -4,9 +4,9 @@
 
 using System.Net;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Steeltoe.Common.TestResources;
 using Steeltoe.Configuration.Placeholder;
@@ -27,7 +27,7 @@ public sealed class EnvironmentActuatorTest
     {
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(_ => new ConfigurationBuilder().Build());
-        services.AddSingleton<IWebHostEnvironment, FakeWebHostEnvironment>();
+        services.AddSingleton<IHostEnvironment>(FakeHostEnvironment.Instance);
         services.AddEnvironmentActuator();
         await using ServiceProvider serviceProvider = services.BuildServiceProvider(true);
 

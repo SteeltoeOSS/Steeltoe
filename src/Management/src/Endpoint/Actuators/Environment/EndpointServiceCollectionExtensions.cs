@@ -2,10 +2,7 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 
 namespace Steeltoe.Management.Endpoint.Actuators.Environment;
 
@@ -41,8 +38,6 @@ public static class EndpointServiceCollectionExtensions
     public static IServiceCollection AddEnvironmentActuator(this IServiceCollection services, bool configureMiddleware)
     {
         ArgumentNullException.ThrowIfNull(services);
-
-        services.TryAddSingleton<IHostEnvironment>(serviceProvider => serviceProvider.GetRequiredService<IWebHostEnvironment>());
 
         services.AddCoreActuatorServices<EnvironmentEndpointOptions, ConfigureEnvironmentEndpointOptions, EnvironmentEndpointMiddleware,
             IEnvironmentEndpointHandler, EnvironmentEndpointHandler, object?, EnvironmentResponse>(configureMiddleware);

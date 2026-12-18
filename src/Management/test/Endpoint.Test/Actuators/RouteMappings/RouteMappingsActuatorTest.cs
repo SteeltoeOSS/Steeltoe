@@ -33,7 +33,7 @@ public sealed partial class RouteMappingsActuatorTest
     {
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(_ => new ConfigurationBuilder().Build());
-        services.AddSingleton<IHostEnvironment, FakeWebHostEnvironment>();
+        services.AddSingleton<IHostEnvironment>(FakeHostEnvironment.Instance);
         services.AddRouteMappingsActuator();
         await using ServiceProvider serviceProvider = services.BuildServiceProvider(true);
 
